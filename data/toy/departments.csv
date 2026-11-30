@@ -1,0 +1,4 @@
+dept_id,name,manager_id
+D1,Sales,E1
+D2,Engineering,E3
+D3,Support,E5

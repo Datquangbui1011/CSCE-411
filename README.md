@@ -1,1 +1,191 @@
-# CSCE-411
+# ER Diagram Constraint Checker (CSCE 411 Final Project)
+
+Given an ER diagram and its database, this tool checks every key, cardinality, participation and foreign-key rule in the diagram against the data. It marks each rule VALID or VIOLATED, shows the rows that prove it, and suggests a fix. We compare two ways of checking: a strict checker (Method A) and a clean-and-tolerant checker (Method B).
+
+Team: Dat, Thang, Nick, Minh (defense team)
+
+> **Before submission:** this README goes in the code zip. Replace the "Project plan" section with how to run the program, the toy input and the expected output.
+
+## Setup
+
+Python 3.10 or newer.
+
+```bash
+pip install -r requirements.txt
+```
+
+## Run
+
+From the repo root:
+
+```bash
+python run.py --data data/toy --diagram data/toy/diagram.json
+python run.py --data data/toy --diagram data/toy/diagram.json --method B --threshold 0.01
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--data` | SQLite file, or a folder of CSV files (one file per table) |
+| `--diagram` | Diagram JSON file ([format](docs/diagram-format.md)) |
+| `--method` | `A` strict (default) or `B` clean + tolerant |
+| `--threshold` | Method B only: share of rows allowed to break a rule, e.g. `0.01` = 1% |
+| `--json PATH` | Also write the report as JSON |
+| `--draw PATH` | Also draw the diagram with broken rules in red (PNG) |
+
+Exit code: 0 = every rule valid, 1 = at least one rule violated, 2 = input problem.
+
+Benchmark scripts run as modules from the repo root, e.g. `python -m bench.run_experiments`.
+
+## Paper
+
+[`paper.docx`](paper.docx) is the report, built from the class template (A4, one column, Times New Roman 10 pt). Every section has a yellow note saying who writes it and what goes there. Write your part in place of the note, then delete the note. Nothing highlighted in yellow may be left when we export `Report-CSE411-Dat-<Last>.pdf`.
+
+| Section | Writer |
+| --- | --- |
+| Title, authors, Abstract | Dat |
+| 1. Introduction | Minh |
+| 2. Method (Figure 1 by Minh) | Dat, with Nick checking 2.4 |
+| 3. Data (Table 1) | Thang |
+| 4. Results (Tables 2–3, Figures 2–4), 5. Discussion | Nick |
+| References, final formatting | Minh |
+
+Git cannot merge two edits of a Word file. Before you edit, pull. Right after you save, commit and push, and tell the team so nobody edits an old copy.
+
+## Code layout
+
+| Path | What it does | Owner | Status |
+| --- | --- | --- | --- |
+| `run.py` | Command-line entry point | Dat | Works |
+| `erchecker/diagram.py` | Loads and validates the diagram JSON, lists its rules | Dat | Works |
+| `erchecker/loader.py` | Loads a SQLite file or CSV folder into pandas | Dat | Works |
+| `erchecker/checks.py` | The four checks; Method A and B settings | Dat | Checks are stubs |
+| `erchecker/report.py` | Text and JSON report | Dat | Works |
+| `erchecker/clean.py` | Method B value cleaning | Nick | Stub |
+| `erchecker/draw.py` | ER diagram drawing with broken rules in red | Minh | Stub |
+| `bench/inject_errors.py` | Wrong diagrams plus labels | Thang | Stub |
+| `bench/inject_dirty.py` | Dirty copies of the data | Thang | Stub |
+| `bench/run_experiments.py` | Runs A and B, computes metrics, makes figures | Nick | Stub |
+| `data/toy/` | Toy tables (CSV) and their correct diagram | Thang | Example in place |
+| `data/diagrams/` | Correct diagrams for Chinook, Northwind, Sakila | Thang | Empty |
+| `data/databases/` | Downloaded SQLite files (not in git) | Thang | Empty |
+| `docs/diagram-format.md` | Diagram JSON format and rule ids | Dat | Done |
+
+Each stub's docstring says exactly what it must do. Rule ids (for example `cardinality:places`) are shared by the checker, the error injector and the experiment runner, so keep them as defined in [docs/diagram-format.md](docs/diagram-format.md).
+
+## Project plan
+
+### Project
+
+**Title:** Validating ER Diagram Constraints Against Real Data: Strict vs. Clean-and-Tolerant Checking
+
+| Part | What it is |
+| --- | --- |
+| Input | `diagram.json` (entities, primary keys, relationships with cardinality 1:1 / 1:N / M:N and total or partial participation) + a SQLite file or a folder of CSVs |
+| Checks | Key (unique, never empty) · Cardinality (e.g. diagram says 1:1 but a customer has 3 orders) · Participation (e.g. every employee must have a department) · Foreign key (every value exists in the target table) |
+| Output | VALID / VIOLATED per rule, evidence rows, suggested fix, overall score, and the ER diagram drawn with broken rules in red |
+| Method A: strict | Exact value matching; one bad row flags the rule |
+| Method B: clean + tolerant | Trims spaces, ignores case, removes hidden characters; flags a rule only if more than X% of rows break it (X = 0%, 1%, 5%) |
+| Data | Chinook, Northwind, Sakila (free SQLite databases); their real schemas are the correct diagrams |
+| Test cases | Error injector changes one rule per case (hundreds of labeled cases); dirty-data injector adds spaces, case changes and hidden characters |
+| Metrics | Precision, recall, F1 (overall and per error type), runtime vs. data size |
+| Tools | Python, pandas, SQLite, matplotlib, networkx. No paid API, no LLM. |
+
+Both methods are one checker with two settings: Method A uses no cleaning and threshold 0; Method B turns both on.
+
+Key dates: code freeze Fri Dec 4, poster final Sun Dec 6, booths Dec 7–11.
+
+### Things to fix
+
+- [ ] **Poster in PowerPoint.** The rubric says "Powerpoint document" and takes up to −50 if it is missing. Build a .pptx, then export a PDF of the exact booth version for the zip.
+- [ ] **Class paper template, not IEEE.** A4, one column, Times New Roman 10 pt, numbered capital headings ("1. INTRODUCTION"), table captions above tables, figure captions below figures, equations numbered on the right.
+- [ ] **Delete every template placeholder.** "Please use this template…", "A B Author1…", the sample addresses and emails, "TABLE here", "IMAGE or DIAGRAM here", the NOTE about references, and all sample references.
+- [ ] **Authors.** All four full names, department, university and emails.
+- [ ] **No LLM in Method B.** We have no API key and spend no money, so Method B is the clean + tolerant checker.
+- [ ] **Look less "trivial" for the complexity multiplier.** One command runs end to end on any SQLite database, and the tool draws the ER diagram with broken rules in red.
+- [ ] **Avoid AI-misuse penalties (−6 each).** Rewrite any drafted text in your own words, open every reference to confirm it exists, make every number match a real run, and check the PDF for strange symbols or leftover text.
+- [ ] **Code submission rules.** Source code inside the zip (no GitHub links), plus a README with how to run it, toy input and expected output.
+- [ ] **Booth grading.** At least 6 visitors must grade us, and we must grade at least 4 other groups.
+
+### Who does what
+
+Each person owns one part of the code, writes the paper section about that part, and must be able to explain both methods at the booth.
+
+| Person | Role | Code | Paper | Poster and booth |
+| --- | --- | --- | --- | --- |
+| Dat | Lead, integration, submitter | Diagram JSON format, loader, Method A checker, suggested fixes, `run.py` | 2. Method, Abstract | Live demo laptop |
+| Thang | Data and test cases | 3 databases, 3 correct diagrams, toy data, error and dirty-data injectors | 3. Data, Table 1 | Data slide |
+| Nick | Method B and experiments | Cleaning, threshold, experiment runner, metrics | 4. Results, 5. Discussion, Tables 2–3, Figures 2–4 | Results slide |
+| Minh | Poster, visuals, paper editor | Red-edge ER diagram drawing, Figure 1 pipeline diagram | 1. Introduction, References, final formatting | PowerPoint poster, demo script, Q&A sheet |
+
+#### Dat
+
+- [x] Write the diagram JSON format with one example and share it with the team
+- [x] Loader: SQLite or CSV folder into pandas
+- [ ] Method A: key, cardinality, participation and foreign-key checks, each with evidence rows and a suggested fix
+- [x] Let the checker take `normalize` and `threshold` settings so Nick's Method B plugs in
+- [x] `run.py`: one command produces the report
+- [ ] Merge everyone's code and test end to end on the toy data
+- [ ] README: how to run, toy input, expected output
+- [ ] Paper: Method section and Abstract
+- [ ] Build the final zip and submit both files
+
+#### Thang
+
+- [ ] Download Chinook, Northwind and Sakila as SQLite files
+- [ ] Write the correct diagram JSON for each database
+- [ ] Toy dataset: 3 small tables and a diagram with known errors, for the README and the booth demo
+- [ ] Error injector: flip cardinality, flip participation, wrong key, wrong foreign-key target; save the correct answer with each case
+- [ ] Dirty-data injector: extra spaces, case changes, hidden characters
+- [ ] Generate the full set of test cases
+- [ ] Paper: Data section and Table 1 (tables, rows and relationships per database)
+
+#### Nick
+
+- [ ] Cleaning function: trim spaces, ignore case, normalize Unicode, remove zero-width characters
+- [ ] Threshold logic for X = 0%, 1%, 5%
+- [ ] Experiment runner: run Method A and Method B on every test case
+- [ ] Metrics: precision, recall and F1, overall and per error type; runtime at several data sizes
+- [ ] Tables 2–3 and Figures 2–4 with matplotlib
+- [ ] Paper: Results and Discussion
+
+#### Minh
+
+- [ ] Set up the paper in the class template and remove all placeholders
+- [ ] Figure 1: pipeline diagram (diagram + data → checks → report)
+- [ ] Red-edge ER diagram drawing with networkx and matplotlib (broken rules in red, fix as a label)
+- [ ] PowerPoint poster, 6+ slides: title and members, motivation, method, data, results, highlights; export a PDF
+- [ ] Booth demo script and Q&A sheet
+- [ ] Paper: Introduction and References (open every reference to confirm it exists)
+- [ ] Final formatting pass and AI-misuse check on the whole paper
+
+### Rubric
+
+Peer review is 25 points (5 rows × 5), multiplied by a complexity factor from 91% to 100%. Missing paper, PowerPoint or code each costs up to −50.
+
+| Row | What 5/5 needs | How we get it |
+| --- | --- | --- |
+| A. Title, motivation | Clear title, problem and motivation | Documentation drifts from real data, and code built on a wrong diagram has bugs. One concrete example on the poster: diagram says 1:1, a customer has 3 orders. |
+| B. Methods | Clear design; input and output useful in a real project | Show diagram JSON in, report out. Explain why Method B beats the dirty-data tricks. |
+| C. Data and results | A working tool with solid test results | Live demo on a laptop; every number from real runs on 3 databases. |
+| D. Highlights | Unique, interesting, effective | Red-edge ER diagram with suggested fixes; visitors break a diagram and watch the tool catch it. |
+| E. Overall, Q&A | Completed project, team answers well | Every teammate can explain both methods and the Q&A sheet. |
+| Complexity multiplier | Real-world fit, enough data for comparisons, fully automated, hard to copy | One command on any SQLite database; hundreds of test cases; F1 vs. threshold trade-off. |
+
+### Submission checklist
+
+Dat submits one copy for the team, as two separate uploads named with the submitter's name.
+
+- [ ] **Report-CSE411-Dat-&lt;Last&gt;.pdf**: class template, 5–7 pages, all four authors, Abstract through References, at least 2 tables and 3 figures in Results
+- [ ] **Code-CSE411-Dat-&lt;Last&gt;.zip** containing:
+    - [ ] Source code (no GitHub links)
+    - [ ] Poster PDF, the exact version shown at the booth
+    - [ ] README: how to run, toy input, expected output
+    - [ ] Toy data
+- [ ] PowerPoint poster file kept and ready to show
+
+### Open questions
+
+- [ ] When is the final submission deadline? (Not in the materials we have; check Canvas.)
+- [ ] Which day in Dec 7–11 is our booth, and what is our Team ID?
+- [ ] Full names and emails for Thang, Nick and Minh, for the author block
+- [ ] Does the PowerPoint itself also need to be uploaded, or only the PDF inside the zip?
