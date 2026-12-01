@@ -9,7 +9,8 @@ Every check takes (rule, diagram, tables, settings) and returns a RuleResult. Wh
 means is in docs/diagram-format.md.
 
 All four checks read the columns they compare (keys, foreign keys, junction columns) through
-read_columns(), so Method B cleans values the same way in every check.
+read_columns(), so Method B cleans values the same way in every check. Evidence rows always show
+the original values from the data, so a reader can see the dirt that caused a result.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from typing import Any, Callable
 
 import pandas as pd
 
-from .diagram import Diagram, Rule
+from .diagram import Diagram, Entity, Relationship, Rule
 
 VALID = "VALID"
 VIOLATED = "VIOLATED"
@@ -78,9 +79,28 @@ def check_key(rule: Rule, diagram: Diagram, tables: Tables, settings: Settings) 
 
     total: rows in the entity's table.
     violating: rows with an empty key column, plus rows whose key repeats an earlier row.
-    fix: say that the key is not unique (or has empty values) and suggest adding a column to it.
     """
-    raise NotImplementedError
+    entity = diagram.entities[rule.target]
+    keys = read_columns(tables, entity.table, entity.key, settings)
+    empty = _empty_rows(keys)
+    repeats = keys.duplicated(keep="first") & ~empty
+    violating = int(empty.sum() + repeats.sum())
+    status = decide(violating, len(keys), settings.threshold)
+
+    result = RuleResult(rule, status, violating, len(keys))
+    if status == VIOLATED:
+        shown = empty | (keys.duplicated(keep=False) & ~empty)
+        result.evidence = _evidence(tables[entity.table], shown, entity.key)
+        problems = []
+        if repeats.any():
+            problems.append(f"repeats in {int(repeats.sum())} row(s)")
+        if empty.any():
+            problems.append(f"is empty in {int(empty.sum())} row(s)")
+        result.fix = (
+            f"{entity.name}'s key ({_names(entity.key)}) {' and '.join(problems)}: "
+            "choose a unique, always-filled key or add a column to it"
+        )
+    return result
 
 
 def check_foreign_key(rule: Rule, diagram: Diagram, tables: Tables, settings: Settings) -> RuleResult:
@@ -89,9 +109,33 @@ def check_foreign_key(rule: Rule, diagram: Diagram, tables: Tables, settings: Se
 
     total: rows whose foreign-key columns are all non-empty.
     violating: those rows whose value is not in the referenced key.
-    fix: point the relationship at the entity these values belong to, or clean the data.
     """
-    raise NotImplementedError
+    rel = diagram.relationships[rule.target]
+    via = rel.via
+    if via.type == "foreign_key":
+        columns, target = via.columns, diagram.entities[rel.left.entity]
+    elif rule.side == "left":
+        columns, target = via.left_columns, diagram.entities[rel.left.entity]
+    else:
+        columns, target = via.right_columns, diagram.entities[rel.right.entity]
+
+    values = read_columns(tables, via.table, columns, settings)
+    filled = ~_empty_rows(values)
+    keys = read_columns(tables, target.table, target.key, settings)
+    found = _rows_in(values[filled], keys[~_empty_rows(keys)])
+    dangling = pd.Series(False, index=values.index)
+    dangling[found.index[~found]] = True
+    violating = int(dangling.sum())
+    status = decide(violating, int(filled.sum()), settings.threshold)
+
+    result = RuleResult(rule, status, violating, int(filled.sum()))
+    if status == VIOLATED:
+        result.evidence = _evidence(tables[via.table], dangling, columns)
+        result.fix = (
+            f"{violating} value(s) of {via.table}.{_names(columns)} are not {target.name} keys: "
+            f"point {rel.name} at the entity these values belong to, or fix the data"
+        )
+    return result
 
 
 def check_cardinality(rule: Rule, diagram: Diagram, tables: Tables, settings: Settings) -> RuleResult:
@@ -101,20 +145,71 @@ def check_cardinality(rule: Rule, diagram: Diagram, tables: Tables, settings: Se
     1:1: that, and each left instance relates to at most one right instance.
     total: instances on the "one" side(s) that take part in the relationship.
     violating: those with more than one partner.
-    fix: the cardinality the data actually shows (1:1 to 1:N, or 1:N to M:N).
     """
-    raise NotImplementedError
+    rel = diagram.relationships[rule.target]
+    left, right = diagram.entities[rel.left.entity], diagram.entities[rel.right.entity]
+    pairs = _pairs(rel, diagram, tables, settings)
+
+    # "r" instances that relate to more than one "l" break a 1:N rule; for 1:1, check both ways.
+    # sort=False: dirty data can mix numbers and text in one column, which cannot be sorted.
+    lefts_per_right = pairs.groupby("r", sort=False)["l"].nunique()
+    too_many_lefts = lefts_per_right[lefts_per_right > 1]
+    total, violating = len(lefts_per_right), len(too_many_lefts)
+    too_many_rights = pd.Series(dtype=int)
+    if rel.cardinality == "1:1":
+        rights_per_left = pairs.groupby("l", sort=False)["r"].nunique()
+        too_many_rights = rights_per_left[rights_per_left > 1]
+        total += len(rights_per_left)
+        violating += len(too_many_rights)
+    status = decide(violating, total, settings.threshold)
+
+    result = RuleResult(rule, status, violating, total)
+    if status == VIOLATED:
+        result.evidence = [
+            {right.name: _plain(r), f"{left.name} partners": int(n)} for r, n in too_many_lefts.items()
+        ][:MAX_EVIDENCE]
+        result.evidence += [
+            {left.name: _plain(l), f"{right.name} partners": int(n)} for l, n in too_many_rights.items()
+        ][: MAX_EVIDENCE - len(result.evidence)]
+        if rel.cardinality == "1:N" or (len(too_many_lefts) and len(too_many_rights)):
+            change = "change it to M:N"
+        elif len(too_many_rights):
+            change = "change it to 1:N"
+        else:
+            change = f"swap left and right ({right.name} on the left) and use 1:N"
+        result.fix = f"{rel.name} is not {rel.cardinality} in the data: {change}"
+    return result
 
 
 def check_participation(rule: Rule, diagram: Diagram, tables: Tables, settings: Settings) -> RuleResult:
     """participation:<Relationship>.<side> holds when every instance of that side's entity takes
     part in the relationship at least once.
 
-    total: rows in that entity's table.
-    violating: rows that never appear in the relationship.
-    fix: change that side's participation to partial.
+    total: rows of that entity's table whose key is filled (empty keys are the key rule's problem).
+    violating: those rows that never appear in the relationship.
     """
-    raise NotImplementedError
+    rel = diagram.relationships[rule.target]
+    side = rel.side(rule.side)
+    entity = diagram.entities[side.entity]
+    keys = read_columns(tables, entity.table, entity.key, settings)
+    filled = ~_empty_rows(keys)
+
+    pairs = _pairs(rel, diagram, tables, settings)
+    taking_part = pairs["l" if rule.side == "left" else "r"]
+    ids = _ids(keys[filled])
+    absent = pd.Series(False, index=keys.index)
+    absent[ids.index[~_member_of(ids, taking_part)]] = True
+    violating = int(absent.sum())
+    status = decide(violating, int(filled.sum()), settings.threshold)
+
+    result = RuleResult(rule, status, violating, int(filled.sum()))
+    if status == VIOLATED:
+        result.evidence = _evidence(tables[entity.table], absent, entity.key)
+        result.fix = (
+            f"{violating} {entity.name} row(s) never take part in {rel.name}: "
+            f"change {rule.side} participation to partial"
+        )
+    return result
 
 
 CHECKS: dict[str, Callable[[Rule, Diagram, Tables, Settings], RuleResult]] = {
@@ -139,3 +234,71 @@ def run_checks(diagram: Diagram, tables: Tables, settings: Settings) -> tuple[li
         except NotImplementedError:
             not_ready.add(rule.kind)
     return results, sorted(not_ready)
+
+
+# --- helpers ---------------------------------------------------------------------------------
+
+
+def _pairs(rel: Relationship, diagram: Diagram, tables: Tables, settings: Settings) -> pd.DataFrame:
+    """Every relationship instance as a (left id, right id) pair, columns "l" and "r".
+
+    Rows where either side is empty are not instances. Ids are the (cleaned) key values, a plain
+    value for a one-column key and a tuple for a longer one.
+    """
+    left: Entity = diagram.entities[rel.left.entity]
+    right: Entity = diagram.entities[rel.right.entity]
+    via = rel.via
+    if via.type == "foreign_key":
+        # The foreign key sits in the right entity's table, next to that row's own key.
+        lefts = read_columns(tables, via.table, via.columns, settings)
+        rights = read_columns(tables, via.table, right.key, settings)
+    else:
+        lefts = read_columns(tables, via.table, via.left_columns, settings)
+        rights = read_columns(tables, via.table, via.right_columns, settings)
+    filled = ~(_empty_rows(lefts) | _empty_rows(rights))
+    pairs = pd.DataFrame({"l": _ids(lefts[filled]), "r": _ids(rights[filled])})
+    return pairs.drop_duplicates()
+
+
+def _ids(frame: pd.DataFrame) -> pd.Series:
+    """One id per row: the value itself for one column, a tuple for several."""
+    if frame.shape[1] == 1:
+        return frame.iloc[:, 0].astype(object)
+    return pd.Series(list(frame.itertuples(index=False, name=None)), index=frame.index, dtype=object)
+
+
+def _rows_in(rows: pd.DataFrame, keys: pd.DataFrame) -> pd.Series:
+    """For each row of `rows`, whether its values (in column order) appear as a row of `keys`."""
+    return _member_of(_ids(rows), _ids(keys))
+
+
+def _member_of(ids: pd.Series, allowed: pd.Series) -> pd.Series:
+    """Whether each id is in `allowed`. Python set lookup, so tuples and mixed types (7 vs "7")
+    compare exactly as Python compares them."""
+    allowed_set = set(allowed)
+    return ids.map(lambda v: v in allowed_set).astype(bool)
+
+
+def _empty_rows(frame: pd.DataFrame) -> pd.Series:
+    """Rows where any column is missing or an empty string."""
+    blank_text = frame.apply(lambda column: column.map(lambda v: isinstance(v, str) and v == "")).astype(bool)
+    return (frame.isna() | blank_text).any(axis=1)
+
+
+def _evidence(table: pd.DataFrame, mask: pd.Series, columns: tuple[str, ...]) -> list[dict[str, Any]]:
+    """Up to MAX_EVIDENCE flagged rows, with their row number and original values."""
+    rows = table.loc[mask[mask].index, list(columns)].head(MAX_EVIDENCE)
+    return [{"row": int(i), **{c: _plain(v) for c, v in row.items()}} for i, row in rows.iterrows()]
+
+
+def _plain(value: Any) -> Any:
+    """A JSON-friendly version of a value from pandas (NA to None, numpy numbers to Python)."""
+    if isinstance(value, tuple):
+        return tuple(_plain(v) for v in value)
+    if pd.isna(value):
+        return None
+    return value.item() if hasattr(value, "item") else value
+
+
+def _names(columns: tuple[str, ...]) -> str:
+    return ", ".join(columns)

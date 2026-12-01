@@ -36,6 +36,12 @@ Exit code: 0 = every rule valid, 1 = at least one rule violated, 2 = input probl
 
 Benchmark scripts run as modules from the repo root, e.g. `python -m bench.run_experiments`.
 
+Tests (no extra installs needed):
+
+```bash
+python -m unittest discover tests
+```
+
 ## Paper
 
 [`paper.docx`](paper.docx) is the report, built from the class template (A4, one column, Times New Roman 10 pt). Every section has a yellow note saying who writes it and what goes there. Write your part in place of the note, then delete the note. Nothing highlighted in yellow may be left when we export `Report-CSE411-Dat-<Last>.pdf`.
@@ -58,10 +64,12 @@ Git cannot merge two edits of a Word file. Before you edit, pull. Right after yo
 | `run.py` | Command-line entry point | Dat | Works |
 | `erchecker/diagram.py` | Loads and validates the diagram JSON, lists its rules | Dat | Works |
 | `erchecker/loader.py` | Loads a SQLite file or CSV folder into pandas | Dat | Works |
-| `erchecker/checks.py` | The four checks; Method A and B settings | Dat | Checks are stubs |
+| `erchecker/checks.py` | The four checks; Method A and B settings | Dat | Works (Method B waits on `clean.py`) |
 | `erchecker/report.py` | Text and JSON report | Dat | Works |
 | `erchecker/clean.py` | Method B value cleaning | Nick | Stub |
-| `erchecker/draw.py` | ER diagram drawing with broken rules in red | Minh | Stub |
+| `erchecker/draw.py` | ER diagram drawing with broken rules in red | Minh | Works |
+| `make_figure1.py` | Figure 1 pipeline diagram for the paper | Minh | Added |
+| `tests/` | Tests for the checks, clean and dirty data, exit codes | Dat | 14 tests pass |
 | `bench/inject_errors.py` | Wrong diagrams plus labels | Thang | Stub |
 | `bench/inject_dirty.py` | Dirty copies of the data | Thang | Stub |
 | `bench/run_experiments.py` | Runs A and B, computes metrics, makes figures | Nick | Stub |
@@ -141,8 +149,8 @@ Each person owns one part of the code, writes the paper section about that part,
 
 - [x] Write the diagram JSON format with one example and share it with the team
 - [x] Loader: SQLite or CSV folder into pandas
-- [ ] Method A: key, cardinality, participation and foreign-key checks, each with evidence rows and a suggested fix (due Tue Dec 1)
-- [ ] All 4 checks read compared columns through `read_columns()`, so Method B cleaning applies everywhere
+- [x] Method A: key, cardinality, participation and foreign-key checks, each with evidence rows and a suggested fix (due Tue Dec 1)
+- [x] All 4 checks read compared columns through `read_columns()`, so Method B cleaning applies everywhere
 - [ ] Check Canvas for the paper deadline (Tue Dec 1)
 - [x] Let the checker take `normalize` and `threshold` settings so Nick's Method B plugs in
 - [x] `run.py`: one command produces the report
