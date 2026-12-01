@@ -183,11 +183,11 @@ Each person owns one part of the code, writes the paper section about that part,
 #### Minh
 
 - [ ] Set up the paper in the class template and remove all placeholders
-- [ ] Figure 1: pipeline diagram (diagram + data → checks → report)
-- [ ] Red-edge ER diagram drawing with networkx and matplotlib (broken rules in red, fix as a label)
+- [x] Figure 1: pipeline diagram (diagram + data → checks → report)
+- [x] Red-edge ER diagram drawing with networkx and matplotlib (broken rules in red, fix as a label)
 - [ ] PowerPoint poster, 6+ slides: title and members, motivation, method, data, results, highlights; export a PDF
 - [ ] Booth demo script and Q&A sheet
-- [ ] Paper: Introduction and References (open every reference to confirm it exists)
+- [x] Paper: Introduction and References (open every reference to confirm it exists)
 - [ ] Final formatting pass and AI-misuse check on the whole paper
 
 ### Rubric
