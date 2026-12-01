@@ -19,10 +19,40 @@ from .diagram import Diagram
 
 
 def _wrap(text: str, width: int = 28) -> str:
-    """Ngắt dòng tự động cho chuỗi fix để nhãn không bị tràn khung hình."""
     return "\n".join(textwrap.wrap(text.strip(), width=width))
+def _compute_layout(G: nx.Graph) -> dict[str, tuple[float, float]]:
+    """Tính tọa độ theo từng cụm liên thông để các cụm không đè lên nhau."""
+    if len(G.nodes) == 0:
+        return {}
 
+    pos: dict[str, tuple[float, float]] = {}
+    x_offset = 0.0
+    components = sorted(nx.connected_components(G), key=len, reverse=True)
 
+    for comp in components:
+        sub = G.subgraph(comp)
+        if len(sub) == 1:
+            sub_pos = {next(iter(sub.nodes)): (0.0, 0.0)}
+        elif len(sub) == 2:
+            nodes = list(sub.nodes)
+            sub_pos = {nodes[0]: (0.0, 0.9), nodes[1]: (0.0, -0.9)}
+        else:
+            try:
+                sub_pos = nx.kamada_kawai_layout(sub, scale=2.2)
+            except Exception:
+                sub_pos = nx.spring_layout(sub, seed=42, k=1.8, scale=2.2)
+
+        xs = [p[0] for p in sub_pos.values()]
+        ys = [p[1] for p in sub_pos.values()]
+        min_x, max_x = min(xs), max(xs)
+        mid_y = (min(ys) + max(ys)) / 2.0
+
+        for node, (x, y) in sub_pos.items():
+            pos[node] = (x - min_x + x_offset, y - mid_y)
+
+        x_offset += (max_x - min_x) + 2.4  # Khoảng trống tách giữa các cụm
+
+    return pos
 def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Path) -> None:
     """Save a PNG of the diagram to `out_path`.
 
@@ -33,7 +63,16 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
       and show that result's fix as a label.
     - Use networkx for the layout and matplotlib to draw and save.
     """
-    
+    entities = (
+        list(diagram.entities.values())
+        if isinstance(diagram.entities, dict)
+        else list(diagram.entities)
+    )
+    relationships = (
+        list(diagram.relationships.values())
+        if isinstance(diagram.relationships, dict)
+        else list(diagram.relationships)
+    )
     entity_fixes: dict[str, list[str]] = defaultdict(list)
     rel_fixes: dict[str, list[str]] = defaultdict(list)
     violated_count = 0
@@ -50,9 +89,9 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
 
 
     G = nx.Graph()
-    for ent in diagram.entities:
+    for ent in entities:
         G.add_node(ent.name)
-    for rel in diagram.relationships:
+    for rel in relationships:
         G.add_edge(rel.left.entity, rel.right.entity)
 
     if len(G.nodes) == 0:
@@ -77,11 +116,11 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
     FILL_OK = "#EFF6FF"
     FILL_ERR = "#FFEBEE"
     pair_rels: dict[tuple[str, str], list[int]] = defaultdict(list)
-    for idx, rel in enumerate(diagram.relationships):
+    for idx, rel in enumerate(relationships):
         pair = tuple(sorted((rel.left.entity, rel.right.entity)))
         pair_rels[pair].append(idx)
 
-    for idx, rel in enumerate(diagram.relationships):
+    for idx, rel in enumerate(relationships):
         u, v = rel.left.entity, rel.right.entity
         p1, p2 = pos[u], pos[v]
         is_err = rel.name in rel_fixes
@@ -146,7 +185,7 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
             zorder=4,
         )
 
-    for ent in diagram.entities:
+    for ent in entities:
         x, y = pos[ent.name]
         is_err = ent.name in entity_fixes
         color = COLOR_ERR if is_err else COLOR_OK
