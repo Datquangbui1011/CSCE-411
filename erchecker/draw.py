@@ -5,7 +5,6 @@ Used by `python run.py ... --draw results/diagram.png`, and for the poster.
 
 from __future__ import annotations
 
-import math
 import textwrap
 from collections import defaultdict
 from pathlib import Path
@@ -16,11 +15,6 @@ import networkx as nx
 
 from .checks import VIOLATED, RuleResult
 from .diagram import Diagram
-
-
-def _wrap(text: str, width: int = 28) -> str:
-    """Wrap long fix labels so they stay inside the figure bounds."""
-    return "\n".join(textwrap.wrap(text.strip(), width=width))
 
 
 def _compute_layout(G: nx.Graph) -> dict[str, tuple[float, float]]:
@@ -38,12 +32,12 @@ def _compute_layout(G: nx.Graph) -> dict[str, tuple[float, float]]:
             sub_pos = {next(iter(sub.nodes)): (0.0, 0.0)}
         elif len(sub) == 2:
             nodes = list(sub.nodes)
-            sub_pos = {nodes[0]: (0.0, 0.9), nodes[1]: (0.0, -0.9)}
+            sub_pos = {nodes[0]: (0.0, 1.0), nodes[1]: (0.0, -1.0)}
         else:
             try:
-                sub_pos = nx.kamada_kawai_layout(sub, scale=2.2)
+                sub_pos = nx.kamada_kawai_layout(sub, scale=2.4)
             except Exception:
-                sub_pos = nx.spring_layout(sub, seed=42, k=1.8, scale=2.2)
+                sub_pos = nx.spring_layout(sub, seed=42, k=1.8, scale=2.4)
 
         xs = [p[0] for p in sub_pos.values()]
         ys = [p[1] for p in sub_pos.values()]
@@ -53,7 +47,7 @@ def _compute_layout(G: nx.Graph) -> dict[str, tuple[float, float]]:
         for node, (x, y) in sub_pos.items():
             pos[node] = (x - min_x + x_offset, y - mid_y)
 
-        x_offset += (max_x - min_x) + 2.4
+        x_offset += (max_x - min_x) + 2.6
 
     return pos
 
@@ -65,7 +59,7 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
       (diagram.relationships), labelled with the relationship's name and cardinality.
     - A result's rule.target is an entity name when rule.kind == "key", otherwise a
       relationship name. Draw an entity or edge in red when any of its results is VIOLATED,
-      and show that result's fix as a label.
+      and show concise error tags on the graph with full fixes listed underneath.
     - Use networkx for the layout and matplotlib to draw and save.
     """
     entities = (
@@ -79,19 +73,29 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
         else list(diagram.relationships)
     )
 
-    entity_fixes: dict[str, list[str]] = defaultdict(list)
-    rel_fixes: dict[str, list[str]] = defaultdict(list)
-    violated_count = 0
+    entity_errors: dict[str, list[str]] = defaultdict(list)
+    rel_errors: dict[str, list[str]] = defaultdict(list)
+    fix_entries: list[str] = []
 
     for res in results:
         if res.status != VIOLATED:
             continue
-        violated_count += 1
-        fix_text = getattr(res, "fix", "") or ""
-        if res.rule.kind == "key":
-            entity_fixes[res.rule.target].append(fix_text)
+        kind = res.rule.kind
+        target = res.rule.target
+        rule_id = getattr(res.rule, "id", f"{kind}:{target}")
+        fix_text = (getattr(res, "fix", "") or "").strip()
+
+        if kind == "key":
+            if kind not in entity_errors[target]:
+                entity_errors[target].append(kind)
         else:
-            rel_fixes[res.rule.target].append(fix_text)
+            if kind not in rel_errors[target]:
+                rel_errors[target].append(kind)
+
+        entry = f"• [{rule_id}] {fix_text}" if fix_text else f"• [{rule_id}] Violated"
+        fix_entries.append(entry)
+
+    violated_count = len(fix_entries)
 
     G = nx.Graph()
     for ent in entities:
@@ -101,10 +105,28 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
 
     pos = _compute_layout(G)
 
+    # Wrap full fix lines to calculate bottom panel height dynamically
+    wrapped_fixes: list[str] = []
+    for entry in fix_entries:
+        wrapped_fixes.extend(textwrap.wrap(entry, width=95, subsequent_indent="   "))
+
     n_nodes = max(len(G.nodes), 3)
     fig_w = max(10.0, min(18.0, n_nodes * 2.2))
-    fig_h = max(6.5, min(12.0, n_nodes * 1.4))
-    fig, ax = plt.subplots(figsize=(fig_w, fig_h))
+    graph_h = max(6.0, min(11.0, n_nodes * 1.35))
+
+    if wrapped_fixes:
+        panel_h = max(1.3, 0.45 + 0.28 * len(wrapped_fixes))
+        fig, (ax, ax_fix) = plt.subplots(
+            2,
+            1,
+            figsize=(fig_w, graph_h + panel_h),
+            gridspec_kw={"height_ratios": [graph_h, panel_h], "hspace": 0.08},
+        )
+        ax_fix.axis("off")
+    else:
+        fig, ax = plt.subplots(figsize=(fig_w, graph_h))
+        ax_fix = None
+
     ax.set_aspect("equal")
     ax.axis("off")
 
@@ -121,15 +143,14 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
     for idx, rel in enumerate(relationships):
         u, v = rel.left.entity, rel.right.entity
         p1, p2 = pos[u], pos[v]
-        is_err = rel.name in rel_fixes
+        is_err = rel.name in rel_errors
         color = COLOR_ERR if is_err else COLOR_OK
         lw = 2.6 if is_err else 1.8
 
         label_lines = [f"{rel.name} ({rel.cardinality})"]
         if is_err:
-            for f in rel_fixes[rel.name]:
-                if f:
-                    label_lines.append(f"Fix: {_wrap(f, 30)}")
+            kinds = ", ".join(rel_errors[rel.name])
+            label_lines.append(f"{kinds} ✗")
         edge_label = "\n".join(label_lines)
 
         if u == v:
@@ -154,7 +175,9 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
                 rad = 0.0
             else:
                 rank = siblings.index(idx) - (len(siblings) - 1) / 2.0
-                rad = 0.22 * rank
+                rad = 0.28 * rank
+                if (u, v) != pair:
+                    rad = -rad
 
             edge = patches.FancyArrowPatch(
                 p1,
@@ -166,12 +189,18 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
             )
             ax.add_patch(edge)
 
+            # Exact midpoint of matplotlib's arc3 quadratic Bezier curve
             mx, my = (p1[0] + p2[0]) / 2.0, (p1[1] + p2[1]) / 2.0
             dx, dy = p2[0] - p1[0], p2[1] - p1[1]
-            dist = math.hypot(dx, dy) or 1.0
-            nx_vec, ny_vec = -dy / dist, dx / dist
-            offset = rad * dist * 0.45 if rad != 0 else 0.0
-            lx, ly = mx + nx_vec * offset, my + ny_vec * offset
+            bx, by = rad * dy, -rad * dx
+            lx = mx + 0.5 * bx
+            ly = my + 0.5 * by
+
+            if rad != 0 and abs(bx) >= abs(by):
+                ha = "left" if bx > 0 else "right"
+                lx += 0.12 if bx > 0 else -0.12
+            else:
+                ha = "center"
 
         ax.text(
             lx,
@@ -180,7 +209,7 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
             fontsize=8.0,
             fontweight="bold" if is_err else "normal",
             color=color,
-            ha="center",
+            ha=ha if u != v else "center",
             va="center",
             bbox=dict(
                 boxstyle="round,pad=0.25",
@@ -194,7 +223,7 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
 
     for ent in entities:
         x, y = pos[ent.name]
-        is_err = ent.name in entity_fixes
+        is_err = ent.name in entity_errors
         color = COLOR_ERR if is_err else COLOR_OK
 
         pk_str = ", ".join(ent.key) if getattr(ent, "key", None) else ""
@@ -202,9 +231,7 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
         if pk_str:
             lines.append(f"PK: {pk_str}")
         if is_err:
-            for f in entity_fixes[ent.name]:
-                if f:
-                    lines.append(f"Fix: {_wrap(f, 26)}")
+            lines.append("key ✗")
         box_text = "\n".join(lines)
 
         ax.text(
@@ -236,16 +263,35 @@ def draw_diagram(diagram: Diagram, results: list[RuleResult], out_path: str | Pa
 
     legend_handles = [
         patches.Patch(facecolor=FILL_OK, edgecolor=COLOR_OK, label="Valid entity / rule"),
-        patches.Patch(facecolor=FILL_ERR, edgecolor=COLOR_ERR, label="Violated rule (red + fix)"),
+        patches.Patch(facecolor=FILL_ERR, edgecolor=COLOR_ERR, label="Violated rule (see fixes below)"),
     ]
     ax.legend(handles=legend_handles, loc="lower right", fontsize=8.5, frameon=True)
 
     ax.autoscale_view()
-    ax.margins(0.22)
+    ax.margins(0.24)
+
+    # Render full suggested fixes panel underneath the diagram
+    if ax_fix is not None:
+        panel_text = "Suggested Fixes:\n" + "\n".join(wrapped_fixes)
+        ax_fix.text(
+            0.02,
+            0.92,
+            panel_text,
+            transform=ax_fix.transAxes,
+            fontsize=8.5,
+            color="#7F1D1D",
+            ha="left",
+            va="top",
+            linespacing=1.4,
+            bbox=dict(
+                boxstyle="round,pad=0.6",
+                facecolor="#FFF5F5",
+                edgecolor=COLOR_ERR,
+                linewidth=1.2,
+            ),
+        )
 
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    plt.tight_layout()
-    plt.savefig(out, dpi=220, bbox_inches="tight")
+    plt.savefig(out, dpi=220, bbox_inches="tight", facecolor="white")
     plt.close(fig)
-    
