@@ -1,0 +1,276 @@
+{
+  "name": "northwind",
+  "entities": [
+    {
+      "name": "Categories",
+      "table": "Categories",
+      "key": [
+        "CategoryID"
+      ]
+    },
+    {
+      "name": "CustomerDemographics",
+      "table": "CustomerDemographics",
+      "key": [
+        "CustomerTypeID"
+      ]
+    },
+    {
+      "name": "Customers",
+      "table": "Customers",
+      "key": [
+        "CustomerID"
+      ]
+    },
+    {
+      "name": "Employees",
+      "table": "Employees",
+      "key": [
+        "EmployeeID"
+      ]
+    },
+    {
+      "name": "Orders",
+      "table": "Orders",
+      "key": [
+        "OrderID"
+      ]
+    },
+    {
+      "name": "Products",
+      "table": "Products",
+      "key": [
+        "ProductID"
+      ]
+    },
+    {
+      "name": "Regions",
+      "table": "Regions",
+      "key": [
+        "RegionID"
+      ]
+    },
+    {
+      "name": "Shippers",
+      "table": "Shippers",
+      "key": [
+        "ShipperID"
+      ]
+    },
+    {
+      "name": "Suppliers",
+      "table": "Suppliers",
+      "key": [
+        "SupplierID"
+      ]
+    },
+    {
+      "name": "Territories",
+      "table": "Territories",
+      "key": [
+        "TerritoryID"
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "name": "CustomerCustomerDemo",
+      "left": {
+        "entity": "Customers",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "CustomerDemographics",
+        "participation": "partial"
+      },
+      "cardinality": "M:N",
+      "via": {
+        "type": "junction",
+        "table": "CustomerCustomerDemo",
+        "left_columns": [
+          "CustomerID"
+        ],
+        "right_columns": [
+          "CustomerTypeID"
+        ]
+      }
+    },
+    {
+      "name": "EmployeeTerritories",
+      "left": {
+        "entity": "Employees",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Territories",
+        "participation": "partial"
+      },
+      "cardinality": "M:N",
+      "via": {
+        "type": "junction",
+        "table": "EmployeeTerritories",
+        "left_columns": [
+          "EmployeeID"
+        ],
+        "right_columns": [
+          "TerritoryID"
+        ]
+      }
+    },
+    {
+      "name": "Employees_ReportsTo",
+      "left": {
+        "entity": "Employees",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Employees",
+        "participation": "partial"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Employees",
+        "columns": [
+          "ReportsTo"
+        ]
+      }
+    },
+    {
+      "name": "Order_Details",
+      "left": {
+        "entity": "Orders",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Products",
+        "participation": "partial"
+      },
+      "cardinality": "M:N",
+      "via": {
+        "type": "junction",
+        "table": "Order Details",
+        "left_columns": [
+          "OrderID"
+        ],
+        "right_columns": [
+          "ProductID"
+        ]
+      }
+    },
+    {
+      "name": "Orders_ShipVia",
+      "left": {
+        "entity": "Shippers",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Orders",
+        "participation": "partial"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Orders",
+        "columns": [
+          "ShipVia"
+        ]
+      }
+    },
+    {
+      "name": "Orders_CustomerID",
+      "left": {
+        "entity": "Customers",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Orders",
+        "participation": "partial"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Orders",
+        "columns": [
+          "CustomerID"
+        ]
+      }
+    },
+    {
+      "name": "Orders_EmployeeID",
+      "left": {
+        "entity": "Employees",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Orders",
+        "participation": "partial"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Orders",
+        "columns": [
+          "EmployeeID"
+        ]
+      }
+    },
+    {
+      "name": "Products_SupplierID",
+      "left": {
+        "entity": "Suppliers",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Products",
+        "participation": "partial"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Products",
+        "columns": [
+          "SupplierID"
+        ]
+      }
+    },
+    {
+      "name": "Products_CategoryID",
+      "left": {
+        "entity": "Categories",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Products",
+        "participation": "partial"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Products",
+        "columns": [
+          "CategoryID"
+        ]
+      }
+    },
+    {
+      "name": "Territories_RegionID",
+      "left": {
+        "entity": "Regions",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Territories",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Territories",
+        "columns": [
+          "RegionID"
+        ]
+      }
+    }
+  ]
+}

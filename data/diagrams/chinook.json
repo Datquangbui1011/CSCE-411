@@ -1,0 +1,270 @@
+{
+  "name": "chinook",
+  "entities": [
+    {
+      "name": "Album",
+      "table": "Album",
+      "key": [
+        "AlbumId"
+      ]
+    },
+    {
+      "name": "Artist",
+      "table": "Artist",
+      "key": [
+        "ArtistId"
+      ]
+    },
+    {
+      "name": "Customer",
+      "table": "Customer",
+      "key": [
+        "CustomerId"
+      ]
+    },
+    {
+      "name": "Employee",
+      "table": "Employee",
+      "key": [
+        "EmployeeId"
+      ]
+    },
+    {
+      "name": "Genre",
+      "table": "Genre",
+      "key": [
+        "GenreId"
+      ]
+    },
+    {
+      "name": "Invoice",
+      "table": "Invoice",
+      "key": [
+        "InvoiceId"
+      ]
+    },
+    {
+      "name": "InvoiceLine",
+      "table": "InvoiceLine",
+      "key": [
+        "InvoiceLineId"
+      ]
+    },
+    {
+      "name": "MediaType",
+      "table": "MediaType",
+      "key": [
+        "MediaTypeId"
+      ]
+    },
+    {
+      "name": "Playlist",
+      "table": "Playlist",
+      "key": [
+        "PlaylistId"
+      ]
+    },
+    {
+      "name": "Track",
+      "table": "Track",
+      "key": [
+        "TrackId"
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "name": "Album_ArtistId",
+      "left": {
+        "entity": "Artist",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Album",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Album",
+        "columns": [
+          "ArtistId"
+        ]
+      }
+    },
+    {
+      "name": "Customer_SupportRepId",
+      "left": {
+        "entity": "Employee",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Customer",
+        "participation": "partial"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Customer",
+        "columns": [
+          "SupportRepId"
+        ]
+      }
+    },
+    {
+      "name": "Employee_ReportsTo",
+      "left": {
+        "entity": "Employee",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Employee",
+        "participation": "partial"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Employee",
+        "columns": [
+          "ReportsTo"
+        ]
+      }
+    },
+    {
+      "name": "Invoice_CustomerId",
+      "left": {
+        "entity": "Customer",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Invoice",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Invoice",
+        "columns": [
+          "CustomerId"
+        ]
+      }
+    },
+    {
+      "name": "InvoiceLine_TrackId",
+      "left": {
+        "entity": "Track",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "InvoiceLine",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "InvoiceLine",
+        "columns": [
+          "TrackId"
+        ]
+      }
+    },
+    {
+      "name": "InvoiceLine_InvoiceId",
+      "left": {
+        "entity": "Invoice",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "InvoiceLine",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "InvoiceLine",
+        "columns": [
+          "InvoiceId"
+        ]
+      }
+    },
+    {
+      "name": "PlaylistTrack",
+      "left": {
+        "entity": "Playlist",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Track",
+        "participation": "partial"
+      },
+      "cardinality": "M:N",
+      "via": {
+        "type": "junction",
+        "table": "PlaylistTrack",
+        "left_columns": [
+          "PlaylistId"
+        ],
+        "right_columns": [
+          "TrackId"
+        ]
+      }
+    },
+    {
+      "name": "Track_MediaTypeId",
+      "left": {
+        "entity": "MediaType",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Track",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Track",
+        "columns": [
+          "MediaTypeId"
+        ]
+      }
+    },
+    {
+      "name": "Track_GenreId",
+      "left": {
+        "entity": "Genre",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Track",
+        "participation": "partial"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Track",
+        "columns": [
+          "GenreId"
+        ]
+      }
+    },
+    {
+      "name": "Track_AlbumId",
+      "left": {
+        "entity": "Album",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "Track",
+        "participation": "partial"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "Track",
+        "columns": [
+          "AlbumId"
+        ]
+      }
+    }
+  ]
+}

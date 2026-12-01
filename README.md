@@ -14,6 +14,36 @@ Python 3.10 or newer.
 pip install -r requirements.txt
 ```
 
+### Databases
+
+The three SQLite files are not in git. Download them into `data/databases/`:
+
+```bash
+curl -L -o data/databases/chinook.db https://github.com/lerocha/chinook-database/releases/download/v1.4.5/Chinook_Sqlite.sqlite
+curl -L -o data/databases/northwind.db https://raw.githubusercontent.com/jpwhite3/northwind-SQLite3/main/dist/northwind.db
+curl -L -o data/databases/sakila.db https://raw.githubusercontent.com/bradleygrant/sakila-sqlite3/main/sakila_master.db
+```
+
+| Database | Tables | Rows | Entities | Relationships (1:N / M:N) | Rules |
+| --- | --- | --- | --- | --- | --- |
+| Chinook | 11 | 15,607 | 10 | 10 (9 / 1) | 35 |
+| Northwind | 13 | 625,890 | 10 | 10 (7 / 3) | 31 |
+| Sakila | 16 | 46,273 | 14 | 20 (18 / 2) | 70 |
+
+Northwind's `Order Details` alone has 609,283 rows. Two Northwind tables (`CustomerCustomerDemo`, `CustomerDemographics`) and Sakila's `film_text` are empty.
+
+The correct diagrams in `data/diagrams/` come from each database's own schema (`python -m bench.make_diagrams --data data/databases/chinook.db --out data/diagrams/chinook.json`); see that script's docstring for how keys, junction tables and participation are decided. All three are all VALID on their data, and none needed loosening.
+
+### Test cases
+
+```bash
+python -m bench.inject_errors --diagram data/diagrams/chinook.json --data data/databases/chinook.db --out data/cases/chinook
+python -m bench.inject_errors --diagram data/diagrams/northwind.json --data data/databases/northwind.db --out data/cases/northwind
+python -m bench.inject_errors --diagram data/diagrams/sakila.json --data data/databases/sakila.db --out data/cases/sakila
+```
+
+With the default seed 0 and `--max-per-target 3` this makes 178 cases (Chinook 45, Northwind 51, Sakila 82). Each folder gets `case_NNNN.json`, `labels.csv` and `meta.json` (which database and correct diagram the cases came from). Dirty copies come from `bench.inject_dirty.dirty_copy(tables, diagram, kind, rate, seed)` with kind `"fixable"` or `"unfixable"`.
+
 ## Run
 
 From the repo root:
@@ -69,13 +99,14 @@ Git cannot merge two edits of a Word file. Before you edit, pull. Right after yo
 | `erchecker/clean.py` | Method B value cleaning | Nick | Stub |
 | `erchecker/draw.py` | ER diagram drawing with broken rules in red | Minh | Works |
 | `make_figure1.py` | Figure 1 pipeline diagram for the paper | Minh | Added |
-| `tests/` | Tests for the checks, clean and dirty data, exit codes | Dat | 14 tests pass |
-| `bench/inject_errors.py` | Wrong diagrams plus labels | Thang | Stub |
-| `bench/inject_dirty.py` | Dirty copies of the data | Thang | Stub |
+| `tests/` | Tests for the checks, clean and dirty data, exit codes, both injectors | Dat, Thang | 31 tests pass |
+| `bench/inject_errors.py` | Wrong diagrams plus labels | Thang | Works |
+| `bench/inject_dirty.py` | Dirty copies of the data | Thang | Works |
+| `bench/make_diagrams.py` | Correct diagram from a SQLite schema, checked against the data | Thang | Works |
 | `bench/run_experiments.py` | Runs A and B, computes metrics, makes figures | Nick | Stub |
 | `data/toy/` | Toy tables (CSV) and their correct diagram | Thang | Example in place |
-| `data/diagrams/` | Correct diagrams for Chinook, Northwind, Sakila | Thang | Empty |
-| `data/databases/` | Downloaded SQLite files (not in git) | Thang | Empty |
+| `data/diagrams/` | Correct diagrams for Chinook, Northwind, Sakila | Thang | Done, all VALID |
+| `data/databases/` | Downloaded SQLite files (not in git) | Thang | See Setup |
 | `docs/diagram-format.md` | Diagram JSON format and rule ids | Dat | Done |
 
 Each stub's docstring says exactly what it must do. Rule ids (for example `cardinality:places`) are shared by the checker, the error injector and the experiment runner, so keep them as defined in [docs/diagram-format.md](docs/diagram-format.md).
@@ -161,12 +192,12 @@ Each person owns one part of the code, writes the paper section about that part,
 
 #### Thang
 
-- [ ] Download Chinook, Northwind and Sakila as SQLite files
-- [ ] Write the correct diagram JSON for each database
-- [ ] Make sure each correct diagram is all VALID on its clean data
+- [x] Download Chinook, Northwind and Sakila as SQLite files
+- [x] Write the correct diagram JSON for each database
+- [x] Make sure each correct diagram is all VALID on its clean data
 - [ ] Toy demo: a wrong toy diagram and some dirty toy rows, so the booth demo shows red
-- [ ] Error injector: flip cardinality, flip participation, wrong key, wrong foreign-key target; label each case with every rule it breaks (one `labels.csv` row per case and rule)
-- [ ] Dirty-data injector: fixable dirt (extra spaces, case changes, hidden characters) and unfixable dirt (typos, deleted rows)
+- [x] Error injector: flip cardinality, flip participation, wrong key, wrong foreign-key target; label each case with every rule it breaks (one `labels.csv` row per case and rule)
+- [x] Dirty-data injector: fixable dirt (extra spaces, case changes, hidden characters) and unfixable dirt (typos, deleted rows)
 - [ ] Generate the full set of test cases
 - [ ] Paper: Data section and Table 1 (tables, rows and relationships per database)
 

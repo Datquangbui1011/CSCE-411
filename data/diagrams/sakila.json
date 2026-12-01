@@ -1,0 +1,491 @@
+{
+  "name": "sakila",
+  "entities": [
+    {
+      "name": "actor",
+      "table": "actor",
+      "key": [
+        "actor_id"
+      ]
+    },
+    {
+      "name": "address",
+      "table": "address",
+      "key": [
+        "address_id"
+      ]
+    },
+    {
+      "name": "category",
+      "table": "category",
+      "key": [
+        "category_id"
+      ]
+    },
+    {
+      "name": "city",
+      "table": "city",
+      "key": [
+        "city_id"
+      ]
+    },
+    {
+      "name": "country",
+      "table": "country",
+      "key": [
+        "country_id"
+      ]
+    },
+    {
+      "name": "customer",
+      "table": "customer",
+      "key": [
+        "customer_id"
+      ]
+    },
+    {
+      "name": "film",
+      "table": "film",
+      "key": [
+        "film_id"
+      ]
+    },
+    {
+      "name": "film_text",
+      "table": "film_text",
+      "key": [
+        "film_id"
+      ]
+    },
+    {
+      "name": "inventory",
+      "table": "inventory",
+      "key": [
+        "inventory_id"
+      ]
+    },
+    {
+      "name": "language",
+      "table": "language",
+      "key": [
+        "language_id"
+      ]
+    },
+    {
+      "name": "payment",
+      "table": "payment",
+      "key": [
+        "payment_id"
+      ]
+    },
+    {
+      "name": "rental",
+      "table": "rental",
+      "key": [
+        "rental_id"
+      ]
+    },
+    {
+      "name": "staff",
+      "table": "staff",
+      "key": [
+        "staff_id"
+      ]
+    },
+    {
+      "name": "store",
+      "table": "store",
+      "key": [
+        "store_id"
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "name": "address_city_id",
+      "left": {
+        "entity": "city",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "address",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "address",
+        "columns": [
+          "city_id"
+        ]
+      }
+    },
+    {
+      "name": "city_country_id",
+      "left": {
+        "entity": "country",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "city",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "city",
+        "columns": [
+          "country_id"
+        ]
+      }
+    },
+    {
+      "name": "customer_address_id",
+      "left": {
+        "entity": "address",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "customer",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "customer",
+        "columns": [
+          "address_id"
+        ]
+      }
+    },
+    {
+      "name": "customer_store_id",
+      "left": {
+        "entity": "store",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "customer",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "customer",
+        "columns": [
+          "store_id"
+        ]
+      }
+    },
+    {
+      "name": "film_original_language_id",
+      "left": {
+        "entity": "language",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "film",
+        "participation": "partial"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "film",
+        "columns": [
+          "original_language_id"
+        ]
+      }
+    },
+    {
+      "name": "film_language_id",
+      "left": {
+        "entity": "language",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "film",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "film",
+        "columns": [
+          "language_id"
+        ]
+      }
+    },
+    {
+      "name": "film_actor",
+      "left": {
+        "entity": "actor",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "film",
+        "participation": "partial"
+      },
+      "cardinality": "M:N",
+      "via": {
+        "type": "junction",
+        "table": "film_actor",
+        "left_columns": [
+          "actor_id"
+        ],
+        "right_columns": [
+          "film_id"
+        ]
+      }
+    },
+    {
+      "name": "film_category",
+      "left": {
+        "entity": "film",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "category",
+        "participation": "partial"
+      },
+      "cardinality": "M:N",
+      "via": {
+        "type": "junction",
+        "table": "film_category",
+        "left_columns": [
+          "film_id"
+        ],
+        "right_columns": [
+          "category_id"
+        ]
+      }
+    },
+    {
+      "name": "inventory_film_id",
+      "left": {
+        "entity": "film",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "inventory",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "inventory",
+        "columns": [
+          "film_id"
+        ]
+      }
+    },
+    {
+      "name": "inventory_store_id",
+      "left": {
+        "entity": "store",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "inventory",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "inventory",
+        "columns": [
+          "store_id"
+        ]
+      }
+    },
+    {
+      "name": "payment_staff_id",
+      "left": {
+        "entity": "staff",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "payment",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "payment",
+        "columns": [
+          "staff_id"
+        ]
+      }
+    },
+    {
+      "name": "payment_customer_id",
+      "left": {
+        "entity": "customer",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "payment",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "payment",
+        "columns": [
+          "customer_id"
+        ]
+      }
+    },
+    {
+      "name": "payment_rental_id",
+      "left": {
+        "entity": "rental",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "payment",
+        "participation": "partial"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "payment",
+        "columns": [
+          "rental_id"
+        ]
+      }
+    },
+    {
+      "name": "rental_customer_id",
+      "left": {
+        "entity": "customer",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "rental",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "rental",
+        "columns": [
+          "customer_id"
+        ]
+      }
+    },
+    {
+      "name": "rental_inventory_id",
+      "left": {
+        "entity": "inventory",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "rental",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "rental",
+        "columns": [
+          "inventory_id"
+        ]
+      }
+    },
+    {
+      "name": "rental_staff_id",
+      "left": {
+        "entity": "staff",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "rental",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "rental",
+        "columns": [
+          "staff_id"
+        ]
+      }
+    },
+    {
+      "name": "staff_address_id",
+      "left": {
+        "entity": "address",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "staff",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "staff",
+        "columns": [
+          "address_id"
+        ]
+      }
+    },
+    {
+      "name": "staff_store_id",
+      "left": {
+        "entity": "store",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "staff",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "staff",
+        "columns": [
+          "store_id"
+        ]
+      }
+    },
+    {
+      "name": "store_address_id",
+      "left": {
+        "entity": "address",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "store",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "store",
+        "columns": [
+          "address_id"
+        ]
+      }
+    },
+    {
+      "name": "store_manager_staff_id",
+      "left": {
+        "entity": "staff",
+        "participation": "partial"
+      },
+      "right": {
+        "entity": "store",
+        "participation": "total"
+      },
+      "cardinality": "1:N",
+      "via": {
+        "type": "foreign_key",
+        "table": "store",
+        "columns": [
+          "manager_staff_id"
+        ]
+      }
+    }
+  ]
+}
