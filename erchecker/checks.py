@@ -7,6 +7,9 @@ Method A and Method B run the same checks with different Settings:
 
 Every check takes (rule, diagram, tables, settings) and returns a RuleResult. What each rule
 means is in docs/diagram-format.md.
+
+All four checks read the columns they compare (keys, foreign keys, junction columns) through
+read_columns(), so Method B cleans values the same way in every check.
 """
 
 from __future__ import annotations
@@ -60,6 +63,14 @@ def decide(violating: int, total: int, threshold: float) -> str:
     if violating == 0 or total == 0:
         return VALID
     return VIOLATED if violating / total > threshold else VALID
+
+
+def read_columns(tables: Tables, table: str, columns: tuple[str, ...], settings: Settings) -> pd.DataFrame:
+    """A copy of the columns a check compares, cleaned with settings.normalize under Method B."""
+    frame = tables[table].loc[:, list(columns)].copy()
+    if settings.normalize is None:
+        return frame
+    return frame.apply(lambda column: column.map(settings.normalize))
 
 
 def check_key(rule: Rule, diagram: Diagram, tables: Tables, settings: Settings) -> RuleResult:

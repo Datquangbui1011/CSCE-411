@@ -1,7 +1,8 @@
 """Method B value cleaning. Owner: Nick.
 
-Method B passes every compared value through normalize() before checking keys and foreign keys,
-so values that differ only in spacing, letter case or invisible characters count as equal.
+Method B passes every value the checks compare through normalize(), in all four checks (key,
+foreign key, cardinality and participation), via erchecker.checks.read_columns. Values that differ
+only in spacing, letter case or invisible characters then count as equal.
 """
 
 from __future__ import annotations

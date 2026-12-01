@@ -11,6 +11,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 SQLITE_SUFFIXES = {".db", ".sqlite", ".sqlite3"}
@@ -55,12 +56,13 @@ def _whole_floats_to_int(df: pd.DataFrame) -> pd.DataFrame:
     """Integer columns with NULLs come back from SQLite as floats (7 becomes 7.0).
 
     Turn them back into nullable integers so 7 and 7.0 never look like different values.
+    Columns holding infinity stay floats, since infinity has no integer form.
     """
     for column in df.columns:
         values = df[column]
         if pd.api.types.is_float_dtype(values):
             present = values.dropna()
-            if len(present) and (present == present.round()).all():
+            if len(present) and np.isfinite(present).all() and (present == present.round()).all():
                 df[column] = values.astype("Int64")
     return df
 

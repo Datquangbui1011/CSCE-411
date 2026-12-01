@@ -99,11 +99,15 @@ For a 1:N relationship stored as a foreign key, the cardinality rule always hold
 
 The data can only contradict a change that makes a rule stricter:
 
-| Error type | Change to the correct diagram | Rule it breaks |
+| Error type | Change to the correct diagram | Rules it usually breaks |
 | --- | --- | --- |
 | cardinality | 1:N to 1:1, or M:N to 1:N | `cardinality:<Relationship>` |
 | participation | partial to total | `participation:<Relationship>.<side>` |
-| key | key replaced by a column that has repeated values | `key:<Entity>` |
-| foreign_key | relationship's left entity replaced by another entity whose key has the same number of columns | `foreign_key:<Relationship>` |
+| key | key replaced by a column that has repeated values | `key:<Entity>`, plus the foreign-key rules of relationships that point at that entity |
+| foreign_key | relationship's left entity replaced by another entity whose key has the same number of columns | `foreign_key:<Relationship>` (`foreign_key:<Relationship>.left` for a junction table), often that relationship's participation and cardinality rules too |
 
-A change only counts as a test case if the clean data really breaks the changed rule.
+## Correct answers for test cases
+
+- **A case's correct answer is a set of rules.** One change often breaks several rules, so the correct answer is every rule that is VIOLATED on the changed diagram but VALID on the correct diagram, both checked with Method A on the clean data. `labels.csv` has one row per case and rule. A case whose set is empty is dropped, because the data cannot show that change.
+- **Correct diagrams must be clean.** Every rule of a correct diagram must be VALID on its clean data. If a real database breaks a rule, loosen that rule in the correct diagram (for example, total to partial).
+- **Dirt never changes the correct answers.** Dirt is added after labeling, in two kinds. Fixable dirt (extra spaces, letter case, invisible characters) is removed by Method B's cleaning. Unfixable dirt (typos, deleted rows) is not removed by anything. The question is whether the diagram is wrong, not whether every row is clean. So a method that flags a correct rule because of a few dirty rows scores a false positive, and Method B's threshold ignoring them scores correct.

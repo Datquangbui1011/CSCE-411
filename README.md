@@ -32,7 +32,7 @@ python run.py --data data/toy --diagram data/toy/diagram.json --method B --thres
 | `--json PATH` | Also write the report as JSON |
 | `--draw PATH` | Also draw the diagram with broken rules in red (PNG) |
 
-Exit code: 0 = every rule valid, 1 = at least one rule violated, 2 = input problem.
+Exit code: 0 = every rule valid, 1 = at least one rule violated, 2 = input problem, 3 = a check or Method B cleaning is not implemented yet (result incomplete).
 
 Benchmark scripts run as modules from the repo root, e.g. `python -m bench.run_experiments`.
 
@@ -86,13 +86,33 @@ Each stub's docstring says exactly what it must do. Rule ids (for example `cardi
 | Method A: strict | Exact value matching; one bad row flags the rule |
 | Method B: clean + tolerant | Trims spaces, ignores case, removes hidden characters; flags a rule only if more than X% of rows break it (X = 0%, 1%, 5%) |
 | Data | Chinook, Northwind, Sakila (free SQLite databases); their real schemas are the correct diagrams |
-| Test cases | Error injector changes one rule per case (hundreds of labeled cases); dirty-data injector adds spaces, case changes and hidden characters |
-| Metrics | Precision, recall, F1 (overall and per error type), runtime vs. data size |
+| Test cases | Error injector changes one rule per case and labels it with every rule that change breaks (hundreds of cases) |
+| Dirt | Fixable (spaces, case changes, hidden characters) and unfixable (typos, deleted rows) |
+| Metrics | Precision, recall, F1 (overall, per error type, per data version), runtime on 1x / 10x / 100x copies |
 | Tools | Python, pandas, SQLite, matplotlib, networkx. No paid API, no LLM. |
 
 Both methods are one checker with two settings: Method A uses no cleaning and threshold 0; Method B turns both on.
 
-Key dates: code freeze Fri Dec 4, poster final Sun Dec 6, booths Dec 7–11.
+### Timeline
+
+| When | What must be done |
+| --- | --- |
+| Tue Dec 1 | Dat: the 4 checks, and check Canvas for the paper deadline. Nick: Method B cleaning. Thang: 3 databases, 3 correct diagrams, both injectors. |
+| Wed Dec 2 | Thang: generate the test cases, plus a wrong toy diagram and dirty toy rows for the demo. Nick: experiment runner and 10x / 100x copies. Minh: diagram drawing. |
+| Thu Dec 3 | Nick: full runs, tables and figures. Thang: Data section. |
+| Fri Dec 4 | Code freeze |
+| Sat–Sun Dec 5–6 | Paper sections drafted; poster final (.pptx + PDF) |
+| Dec 7–11 | Booths |
+
+### How we score the methods
+
+- **Correct answers are sets.** One diagram change often breaks several rules (a new key also breaks the foreign keys pointing at that entity). A case's correct answer is every rule that is VIOLATED on the changed diagram but VALID on the correct one, both checked with Method A on the clean data. `labels.csv` has one row per case and rule.
+- **Correct diagrams must be clean.** Every rule of a correct diagram must be VALID on its clean data. If a real database breaks a rule, loosen that rule in the correct diagram.
+- **Three data versions.** Clean, fixable dirt and unfixable dirt. Both methods are reported on all three, so Method B does not win by design.
+- **Dirt never changes the correct answers.** We ask whether the diagram is wrong, not whether every row is clean. Method A flagging a correct rule because of a few typos is a false positive; Method B's threshold ignoring them is correct. (Team to confirm.)
+- **Runtime.** Time each method on copies of each database with every table repeated 10x and 100x.
+
+Full rules: [docs/diagram-format.md](docs/diagram-format.md), "Correct answers for test cases".
 
 ### Things to fix
 
@@ -121,7 +141,9 @@ Each person owns one part of the code, writes the paper section about that part,
 
 - [x] Write the diagram JSON format with one example and share it with the team
 - [x] Loader: SQLite or CSV folder into pandas
-- [ ] Method A: key, cardinality, participation and foreign-key checks, each with evidence rows and a suggested fix
+- [ ] Method A: key, cardinality, participation and foreign-key checks, each with evidence rows and a suggested fix (due Tue Dec 1)
+- [ ] All 4 checks read compared columns through `read_columns()`, so Method B cleaning applies everywhere
+- [ ] Check Canvas for the paper deadline (Tue Dec 1)
 - [x] Let the checker take `normalize` and `threshold` settings so Nick's Method B plugs in
 - [x] `run.py`: one command produces the report
 - [ ] Merge everyone's code and test end to end on the toy data
@@ -133,18 +155,20 @@ Each person owns one part of the code, writes the paper section about that part,
 
 - [ ] Download Chinook, Northwind and Sakila as SQLite files
 - [ ] Write the correct diagram JSON for each database
-- [ ] Toy dataset: 3 small tables and a diagram with known errors, for the README and the booth demo
-- [ ] Error injector: flip cardinality, flip participation, wrong key, wrong foreign-key target; save the correct answer with each case
-- [ ] Dirty-data injector: extra spaces, case changes, hidden characters
+- [ ] Make sure each correct diagram is all VALID on its clean data
+- [ ] Toy demo: a wrong toy diagram and some dirty toy rows, so the booth demo shows red
+- [ ] Error injector: flip cardinality, flip participation, wrong key, wrong foreign-key target; label each case with every rule it breaks (one `labels.csv` row per case and rule)
+- [ ] Dirty-data injector: fixable dirt (extra spaces, case changes, hidden characters) and unfixable dirt (typos, deleted rows)
 - [ ] Generate the full set of test cases
 - [ ] Paper: Data section and Table 1 (tables, rows and relationships per database)
 
 #### Nick
 
-- [ ] Cleaning function: trim spaces, ignore case, normalize Unicode, remove zero-width characters
+- [ ] Cleaning function: trim spaces, ignore case, normalize Unicode, remove zero-width characters (due Tue Dec 1)
 - [ ] Threshold logic for X = 0%, 1%, 5%
-- [ ] Experiment runner: run Method A and Method B on every test case
-- [ ] Metrics: precision, recall and F1, overall and per error type; runtime at several data sizes
+- [ ] Experiment runner: run Method A and Method B on every test case, on clean, fixable-dirt and unfixable-dirt data; score against each case's set of correct rules
+- [ ] 10x and 100x copies of each database (keys renumbered so they stay unique)
+- [ ] Metrics: precision, recall and F1, overall, per error type and per data version; runtime on 1x, 10x and 100x
 - [ ] Tables 2–3 and Figures 2–4 with matplotlib
 - [ ] Paper: Results and Discussion
 
@@ -185,7 +209,8 @@ Dat submits one copy for the team, as two separate uploads named with the submit
 
 ### Open questions
 
-- [ ] When is the final submission deadline? (Not in the materials we have; check Canvas.)
+- [ ] When is the final submission deadline? (Dat checks Canvas on Tue Dec 1.)
+- [ ] Team: agree on "How we score the methods", especially that dirt never changes the correct answers
 - [ ] Which day in Dec 7–11 is our booth, and what is our Team ID?
 - [ ] Full names and emails for Thang, Nick and Minh, for the author block
 - [ ] Does the PowerPoint itself also need to be uploaded, or only the PDF inside the zip?

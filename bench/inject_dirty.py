@@ -1,8 +1,15 @@
-"""Add realistic dirt to the data: extra spaces, case changes and invisible characters. Owner: Thang.
+"""Add dirt to the data, in two kinds. Owner: Thang.
 
-dirty_copy() returns new tables and leaves the originals unchanged. Dirt must not change the true
-answer: after erchecker.clean.normalize, a dirty value equals the original value, so labels made
-on the clean data still hold. Method A should be fooled by the dirt; Method B should not.
+  - "fixable": extra spaces, letter case changes, invisible characters. Method B's cleaning
+    removes these; Method A is fooled by them.
+  - "unfixable": typos in key and foreign-key values, and deleted rows. No cleaning undoes these,
+    so both methods see broken rows; only Method B's threshold can ignore a few of them.
+
+Having both kinds keeps the comparison fair: with fixable dirt alone, Method B wins by design.
+
+Dirt never changes the correct answers, which come from the diagram change on the clean data
+(docs/diagram-format.md, "Correct answers for test cases"). dirty_copy() returns new tables and
+leaves the originals unchanged.
 """
 
 from __future__ import annotations
@@ -11,8 +18,13 @@ import pandas as pd
 
 from erchecker.diagram import Diagram
 
+KINDS = ("fixable", "unfixable")
 
-def dirty_copy(tables: dict[str, pd.DataFrame], diagram: Diagram, rate: float, seed: int = 0) -> dict[str, pd.DataFrame]:
+
+def dirty_copy(
+    tables: dict[str, pd.DataFrame], diagram: Diagram, kind: str, rate: float, seed: int = 0
+) -> dict[str, pd.DataFrame]:
     """Return copies of `tables` where a `rate` share of the values in the diagram's key and
-    foreign-key columns get dirt added. Use `seed` so every run makes the same dirt."""
+    foreign-key columns get `kind` dirt. For "unfixable", also delete a `rate` share of rows.
+    Use `seed` so every run makes the same dirt."""
     raise NotImplementedError

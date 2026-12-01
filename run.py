@@ -3,7 +3,8 @@
     python run.py --data data/toy --diagram data/toy/diagram.json
     python run.py --data data/databases/chinook.db --diagram data/diagrams/chinook.json --method B --threshold 0.01
 
-Exit code: 0 = every rule valid, 1 = at least one rule violated, 2 = input problem.
+Exit code: 0 = every rule valid, 1 = at least one rule violated, 2 = input problem,
+3 = a check or Method B cleaning is not implemented yet, so the result is incomplete.
 """
 
 from __future__ import annotations
@@ -18,6 +19,8 @@ from erchecker.checks import METHOD_A, VIOLATED, method_b, run_checks
 from erchecker.diagram import load_diagram, missing_in_data
 from erchecker.loader import load_tables
 from erchecker.report import format_text, to_dict
+
+INCOMPLETE = 3  # exit code when some rules could not be checked
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -58,6 +61,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     settings = METHOD_A if args.method == "A" else method_b(args.threshold)
+    if settings.normalize is not None:
+        try:
+            settings.normalize("x")
+        except NotImplementedError:
+            print("error: Method B cleaning (erchecker/clean.py) is not implemented yet", file=sys.stderr)
+            return INCOMPLETE
     rows = sum(len(t) for t in tables.values())
     method = "A (strict)" if args.method == "A" else f"B (clean + tolerant, threshold {args.threshold:.1%})"
     print(
@@ -70,7 +79,8 @@ def main(argv: list[str] | None = None) -> int:
     results, not_ready = run_checks(diagram, tables, settings)
     print(format_text(results))
     if not_ready:
-        print(f"\nNot implemented yet: {', '.join(not_ready)} checks", file=sys.stderr)
+        print(f"\nerror: not implemented yet: {', '.join(not_ready)} checks; result is incomplete", file=sys.stderr)
+        return INCOMPLETE
 
     if args.json:
         out = Path(args.json)

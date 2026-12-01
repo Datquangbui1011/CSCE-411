@@ -3,8 +3,14 @@
 Usage, from the repo root:
     python -m bench.run_experiments --cases data/cases --out results
 
-For each case: load its diagram and data (clean and dirty), run the checker with METHOD_A and with
-method_b(x) for every x in THRESHOLDS, and compare the rule ids reported VIOLATED with labels.csv.
+For each case, run the checker with METHOD_A and with method_b(x) for every x in THRESHOLDS, on
+each of DATA_VERSIONS: the clean data, a copy with fixable dirt and a copy with unfixable dirt
+(bench.inject_dirty). Compare the rule ids reported VIOLATED with the case's set of correct rule
+ids (labels.csv has one row per case and rule).
+
+For the runtime figure, also time runs on copies of each database with every table repeated
+SCALES times (keys and the foreign keys that point at them renumbered so they stay unique).
+
 Write results/metrics.csv (precision, recall and F1 per method, data version and error type, plus
 runtime) and the tables and figures for the paper.
 """
@@ -12,6 +18,8 @@ runtime) and the tables and figures for the paper.
 from __future__ import annotations
 
 THRESHOLDS = (0.0, 0.01, 0.05)
+DATA_VERSIONS = ("clean", "fixable", "unfixable")
+SCALES = (1, 10, 100)
 
 
 def score(predicted: set[str], expected: set[str]) -> tuple[int, int, int]:
