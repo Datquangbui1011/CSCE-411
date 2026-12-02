@@ -1,0 +1,45 @@
+{
+  "name": "toy-shop-wrong",
+  "entities": [
+    {"name": "Customer", "table": "customers", "key": ["customer_id"]},
+    {"name": "Order", "table": "orders", "key": ["order_id"]},
+    {"name": "Product", "table": "products", "key": ["product_id"]},
+    {"name": "Department", "table": "departments", "key": ["dept_id"]},
+    {"name": "Employee", "table": "employees", "key": ["emp_id"]}
+  ],
+  "relationships": [
+    {
+      "name": "places",
+      "left": {"entity": "Customer", "participation": "partial"},
+      "right": {"entity": "Order", "participation": "total"},
+      "cardinality": "1:1",
+      "via": {"type": "foreign_key", "table": "orders", "columns": ["customer_id"]}
+    },
+    {
+      "name": "contains",
+      "left": {"entity": "Order", "participation": "total"},
+      "right": {"entity": "Product", "participation": "total"},
+      "cardinality": "M:N",
+      "via": {
+        "type": "junction",
+        "table": "order_items",
+        "left_columns": ["order_id"],
+        "right_columns": ["product_id"]
+      }
+    },
+    {
+      "name": "works_in",
+      "left": {"entity": "Department", "participation": "partial"},
+      "right": {"entity": "Employee", "participation": "total"},
+      "cardinality": "1:N",
+      "via": {"type": "foreign_key", "table": "employees", "columns": ["dept_id"]}
+    },
+    {
+      "name": "manages",
+      "left": {"entity": "Employee", "participation": "partial"},
+      "right": {"entity": "Department", "participation": "total"},
+      "cardinality": "1:1",
+      "via": {"type": "foreign_key", "table": "departments", "columns": ["manager_id"]}
+    }
+  ]
+}
