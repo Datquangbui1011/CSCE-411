@@ -67,16 +67,16 @@ Exit code: 0 = every rule valid, 1 = at least one rule violated, 2 = input probl
 After generating the cases above, run the experiments from the repo root:
 
 ```bash
-python -m bench.run_experiments --cases data/cases --out results/paper --dirt-rate 0.01 --seed 0
+python -m bench.run_experiments --cases data/cases --out results/paper --dirt-rate 0.01 0.05 0.10 --seed 0
 python -m bench.runtime --out results/paper --batch-rows 1000000
 python -m bench.paper_figures --out results/paper
 ```
 
-The accuracy runner writes one row per case and setting in `case_scores.csv`. It pools the counts across cases to calculate precision, recall, and F1 in `metrics.csv`. Each dirty copy uses the correct diagram to choose which columns to change. All methods see the same copy. The stricter and looser thresholds use the same violation counts.
+The accuracy runner compares the same cases and seed at each requested dirt rate. New case metadata stores paths relative to the case folder. The runner also reads older project-relative paths. It writes one row per case and setting in `case_scores.csv`. It pools the counts across cases to calculate precision, recall, and F1 in `metrics.csv`. Each dirty copy uses the correct diagram to choose which columns to change. All methods see the same copy. Precision is undefined when a method raises no flags. The raw CSV leaves it blank and Table 2 displays a dash. The stricter and looser thresholds use the same violation counts.
 
-For runtime, each new copy gets its own key values and matching references. The row limit groups whole copies into batches that fit in memory. The timer covers the checks on every batch. Loading and copying are outside the timer. Use `--batch-rows 0` to check each scale in one pass on a machine with enough memory. The runtime CSV records the number of batches for every measurement.
+For runtime, each new copy gets its own key values and matching references. The row limit groups whole copies into batches that fit in memory. Northwind used one copy per batch at every scale, so Figure 4 measures throughput over independent copies. The timer covers the checks on every batch. Loading and copying are outside the timer. Use `--batch-rows 0` to check each scale in one pass on a machine with enough memory. The runtime CSV records the number of batches for every measurement.
 
-The checked-in [benchmark results](results/paper/) include both input summaries for the tables, the per-case scores, all 18 timings, the figures, and [Nick’s poster slide](results/paper/results-slide.pptx). The paper run used 178 changed diagrams and 340 labeled violations. Across the three data versions, pooled F1 was 0.233 for A and 0.310, 0.479, and 0.920 for B at 0%, 1%, and 5%.
+The checked-in [benchmark results](results/paper/) include both input summaries for the tables, the per-case scores, all 18 timings, the figures, and [Nick’s poster slide](results/paper/results-slide.pptx). The paper run used 178 changed diagrams and 340 labeled violations. At 1% dirt across the three data versions, pooled F1 was 0.233 for A and 0.310, 0.479, and 0.920 for B at 0%, 1%, and 5%. At 5% dirt, B at 5% tolerance still led (0.498). At 10% dirt, B at zero tolerance narrowly led (0.278 versus 0.275 at 5% tolerance). Figure 3 shows pooled F1 across all three injection rates for the selected seed. Tables 2–3 and the left panel use the rate selected with `bench.paper_figures --dirt-rate` (default 1%).
 
 
 Tests (no extra installs needed):

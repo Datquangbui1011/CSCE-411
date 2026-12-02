@@ -116,6 +116,13 @@ class DirtyData(unittest.TestCase):
     def test_unicode_normalization(self):
         self.assertEqual(normalize("  Ｓtra\u200bße\u200c\u200d\u2060\ufeff  "), "strasse")
 
+    def test_whole_floats_match_integers_and_fractions_keep_their_digits(self):
+        self.assertEqual(normalize(7.0), normalize(7))
+        self.assertEqual(normalize(-0.0), normalize(0))
+        self.assertEqual(normalize(7.25), "7.25")
+        self.assertEqual(normalize(float("inf")), "inf")
+        self.assertEqual(normalize("007"), "007")
+
     def test_nullable_integer_foreign_key_matches_integer_key(self):
         tables = toy_tables()
         tables["customers"]["customer_id"] = [1, 2, 3, 4]

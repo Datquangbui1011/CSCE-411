@@ -10,6 +10,7 @@ from __future__ import annotations
 import unicodedata
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 # Invisible characters that can appear inside an otherwise valid identifier.
@@ -21,5 +22,7 @@ def normalize(value: Any) -> Any:
     """Return a normalized comparison string, preserving missing values."""
     if pd.isna(value):
         return value
+    if isinstance(value, (float, np.floating)) and value.is_integer():
+        value = int(value)
     text = unicodedata.normalize("NFKC", str(value))
     return text.translate(_REMOVE_ZERO_WIDTH).strip().casefold()

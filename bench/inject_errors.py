@@ -27,6 +27,7 @@ import argparse
 import copy
 import csv
 import json
+import os
 import random
 import sys
 from pathlib import Path
@@ -202,8 +203,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     meta = {
-        "data": args.data,
-        "correct_diagram": args.diagram,
+        "path_base": "case_folder",
+        "data": os.path.relpath(Path(args.data).resolve(), Path(args.out).resolve()),
+        "correct_diagram": os.path.relpath(Path(args.diagram).resolve(), Path(args.out).resolve()),
         "seed": args.seed,
         "max_per_target": args.max_per_target,
         "cases": len(cases),

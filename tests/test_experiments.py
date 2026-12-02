@@ -1,12 +1,13 @@
 import unittest
 import copy
 import json
+import tempfile
 from pathlib import Path
 
 import pandas as pd
 
 from bench.inject_dirty import dirt_columns
-from bench.run_experiments import THRESHOLDS, score, score_case, summarize
+from bench.run_experiments import THRESHOLDS, input_path, score, score_case, summarize
 from bench.runtime import key_stride, scaled_batch
 from erchecker.checks import METHOD_A, method_b, run_checks
 from erchecker.diagram import load_diagram, parse_diagram
@@ -59,6 +60,58 @@ class ExperimentTests(unittest.TestCase):
                 flagged = {r.rule.id for r in results if r.status == "VIOLATED"}
                 self.assertEqual(tuple(counts), score(flagged, expected))
             self.assertEqual(len(scores), 1 + len(THRESHOLDS))
+
+    def test_reusing_a_cache_on_new_data_checks_the_rows_again(self):
+        diagram = load_diagram(TOY / "diagram.json")
+        clean = load_tables(TOY)
+        dirty = load_tables(TOY)
+        dirty["orders"].loc[0, "customer_id"] = "missing-customer"
+        cache = {}
+        list(score_case(diagram, clean, set(), cache))
+        scores = list(score_case(diagram, dirty, set(), cache))
+        self.assertGreater(scores[0][3], 0)
+        self.assertEqual(scores, list(score_case(diagram, dirty, set())))
+
+    def test_no_flags_leaves_precision_undefined(self):
+        rows = pd.DataFrame([dict(method="A", threshold=0, seed=0, dirt_rate_setting=.1,
+                                  tp=0, fp=0, fn=2, data_version="clean", error_type="key")])
+        metrics = summarize(rows)
+        self.assertTrue(metrics["precision"].isna().all())
+        self.assertTrue(metrics["f1"].eq(0).all())
+
+    def test_paper_tables_select_one_seed_and_rate(self):
+        from bench.paper_figures import ERRORS, VERSIONS, accuracy_figures
+
+        rows = []
+        for seed in (0, 1):
+            for rate in (.01, .05):
+                for version in VERSIONS:
+                    for error in ERRORS:
+                        for method, threshold in [("A", 0), *(("B", t) for t in THRESHOLDS)]:
+                            # Only this run has no flags. A different selection would report 1.0.
+                            caught = int((seed, rate) != (1, .05))
+                            rows.append(dict(method=method, threshold=threshold, seed=seed,
+                                             dirt_rate_setting=rate, tp=caught, fp=0, fn=1-caught,
+                                             error_type=error, data_version=version))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            summarize(pd.DataFrame(rows)).to_csv(folder / "metrics.csv", index=False)
+            accuracy_figures(folder, dirt_rate=.05, seed=1)
+            table = pd.read_csv(folder / "table2.csv", header=[0, 1], index_col=0)
+            self.assertEqual(table.loc["clean", ("A", "precision")], "–")
+            self.assertEqual(table.loc["clean", ("A", "f1")], 0)
+            self.assertTrue((folder / "figure3.png").is_file())
+
+    def test_input_paths_follow_case_folder_or_legacy_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            cases = root / "cases" / "nested"
+            cases.mkdir(parents=True)
+            (root / "tables").mkdir()
+            new = {"data": "../../tables", "path_base": "case_folder"}
+            old = {"data": "tables"}
+            for meta in (new, old):
+                self.assertEqual(input_path(cases, meta, "data"), root / "tables")
 
     def test_numeric_and_nullable_ids_share_the_offset(self):
         tables = {"parent": pd.DataFrame({"id": [-2, 5]}),

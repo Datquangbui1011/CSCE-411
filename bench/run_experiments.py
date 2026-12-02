@@ -63,6 +63,10 @@ def score_case(diagram: Diagram, tables: Tables, expected: set[str], cache=None)
     """Reuse unchanged rules across diagrams that see the same rows."""
     if cache is None:
         cache = {}
+    # A case can share counts only with cases that see the same snapshot of the tables.
+    if cache.get("tables") is not tables:
+        cache.clear()
+        cache["tables"] = tables
     for method, settings in [("A", METHOD_A), ("B", method_b(0))]:
         counts = {}
         for rule in diagram.rules():
@@ -89,7 +93,7 @@ def summarize(scores: pd.DataFrame) -> pd.DataFrame:
     for detail in ([], ["error_type"], ["data_version"], ["error_type", "data_version"]):
         totals = scores.groupby(groups + detail, as_index=False)[["tp", "fp", "fn"]].sum()
         tp, fp, fn = (totals[name] for name in ("tp", "fp", "fn"))
-        totals["precision"] = tp.div(tp + fp).fillna(0)
+        totals["precision"] = tp.div(tp + fp)
         totals["recall"] = tp.div(tp + fn).fillna(0)
         totals["f1"] = (2 * tp).div(2 * tp + fp + fn).fillna(0)
         for name in ("error_type", "data_version"):
@@ -99,14 +103,27 @@ def summarize(scores: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(summaries, ignore_index=True)
 
 
+def input_path(folder: Path, meta: dict, key: str) -> Path:
+    path = Path(meta[key])
+    if path.is_absolute():
+        return path
+    if meta.get("path_base") == "case_folder":
+        return (folder / path).resolve()
+    # Older generators recorded paths from the project root.
+    for base in (*folder.resolve().parents, Path(__file__).resolve().parents[1], Path.cwd()):
+        if (base / path).exists():
+            return base / path
+    raise FileNotFoundError(f"{folder}/meta.json: cannot locate {key} file {path}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Score both methods on clean and dirty data.")
     parser.add_argument("--cases", type=Path, required=True, help="A case folder or its parent")
     parser.add_argument("--out", type=Path, default=Path("results"))
-    parser.add_argument("--dirt-rate", type=float, default=0.01, help="Share to change in each dirty copy (default: 0.01)")
+    parser.add_argument("--dirt-rate", type=float, nargs="+", default=[0.01], help="Share to change in each dirty copy (default: 0.01)")
     parser.add_argument("--seed", type=int, default=0, help="Use the same seed to repeat a run (default: 0)")
     args = parser.parse_args(argv)
-    if not 0 <= args.dirt_rate <= 1:
+    if not all(0 <= rate <= 1 for rate in args.dirt_rate):
         parser.error("--dirt-rate must be between 0 and 1")
     if args.seed < 0:
         parser.error("--seed must be zero or greater")
@@ -120,8 +137,8 @@ def main(argv: list[str] | None = None) -> int:
     rows = []
     for folder in folders:
         meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
-        clean = load_tables(meta["data"])
-        reference = load_diagram(meta["correct_diagram"])
+        clean = load_tables(input_path(folder, meta, "data"))
+        reference = load_diagram(input_path(folder, meta, "correct_diagram"))
         labels_by_case = load_labels(folder / "labels.csv")
         if len(labels_by_case) != meta["cases"]:
             raise ValueError(f"{folder}: case count in labels.csv differs from meta.json")
@@ -129,22 +146,22 @@ def main(argv: list[str] | None = None) -> int:
             (case_id, labels, load_diagram(folder / f"{case_id}.json"))
             for case_id, labels in labels_by_case.items()
         ]
-        for version in DATA_VERSIONS:
-            print(f"{folder.name}: scoring {len(cases)} cases on {version} data", flush=True)
-            # Give every case the same dirty rows so the comparison is fair.
-            rate = 0.0 if version == "clean" else args.dirt_rate
-            tables = clean if version == "clean" else dirty_copy(clean, reference, version, rate, args.seed)
-            cache = {}
-            for case_id, labels, diagram in cases:
-                for counts in score_case(diagram, tables, labels.rule_ids, cache):
-                    rows.append((folder.name, case_id, labels.error_type, version, *counts, rate, args.seed))
+        for setting in dict.fromkeys(args.dirt_rate):
+            for version in DATA_VERSIONS:
+                print(f"{folder.name}: scoring {len(cases)} cases on {version} data ({setting:.0%} dirt setting)", flush=True)
+                # Give every case the same dirty rows so the comparison is fair.
+                rate = 0.0 if version == "clean" else setting
+                tables = clean if version == "clean" else dirty_copy(clean, reference, version, rate, args.seed)
+                cache = {}
+                for case_id, labels, diagram in cases:
+                    for counts in score_case(diagram, tables, labels.rule_ids, cache):
+                        rows.append((folder.name, case_id, labels.error_type, version, *counts, rate, args.seed, setting))
 
     args.out.mkdir(parents=True, exist_ok=True)
     output = args.out / "case_scores.csv"
     columns = ["dataset", "case_id", "error_type", "data_version", "method", "threshold",
-               "tp", "fp", "fn", "dirt_rate", "seed"]
+               "tp", "fp", "fn", "dirt_rate", "seed", "dirt_rate_setting"]
     scores = pd.DataFrame(rows, columns=columns)
-    scores["dirt_rate_setting"] = args.dirt_rate
     scores.to_csv(output, index=False)
     summarize(scores).to_csv(args.out / "metrics.csv", index=False)
     print(f"Wrote {len(rows)} scores to {output}")
