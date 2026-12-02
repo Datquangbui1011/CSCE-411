@@ -151,12 +151,13 @@ Each person owns one part of the code, writes the paper section about that part,
 - [x] Loader: SQLite or CSV folder into pandas
 - [x] Method A: key, cardinality, participation and foreign-key checks, each with evidence rows and a suggested fix (due Tue Dec 1)
 - [x] All 4 checks read compared columns through `read_columns()`, so Method B cleaning applies everywhere
-- [ ] Check Canvas for the paper deadline (Tue Dec 1)
+- [x] Check Canvas for the paper deadline (Tue Dec 1)
 - [x] Let the checker take `normalize` and `threshold` settings so Nick's Method B plugs in
 - [x] `run.py`: one command produces the report
 - [ ] Merge everyone's code and test end to end on the toy data
 - [ ] README: how to run, toy input, expected output
-- [ ] Paper: Method section and Abstract
+- [x] Paper: Method section
+- [ ] Paper: Abstract (after the results are in)
 - [ ] Build the final zip and submit both files
 
 #### Thang
