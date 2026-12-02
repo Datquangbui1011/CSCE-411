@@ -203,7 +203,7 @@ Each person owns one part of the code, writes the paper section about that part,
 - [ ] Merge everyone's code and test end to end on the toy data
 - [ ] README: how to run, toy input, expected output
 - [x] Paper: Method section
-- [ ] Paper: Abstract (after the results are in)
+- [x] Paper: Abstract (after the results are in)
 - [ ] Build the final zip and submit both files
 
 #### Thang
