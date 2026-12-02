@@ -171,11 +171,11 @@ Full rules: [docs/diagram-format.md](docs/diagram-format.md), "Correct answers f
 ### Things to fix
 
 - [ ] **Poster in PowerPoint.** The rubric says "Powerpoint document" and takes up to −50 if it is missing. Build a .pptx, then export a PDF of the exact booth version for the zip.
-- [ ] **Class paper template, not IEEE.** A4, one column, Times New Roman 10 pt, numbered capital headings ("1. INTRODUCTION"), table captions above tables, figure captions below figures, equations numbered on the right.
-- [ ] **Delete every template placeholder.** "Please use this template…", "A B Author1…", the sample addresses and emails, "TABLE here", "IMAGE or DIAGRAM here", the NOTE about references, and all sample references.
-- [ ] **Authors.** All four full names, department, university and emails.
-- [ ] **No LLM in Method B.** We have no API key and spend no money, so Method B is the clean + tolerant checker.
-- [ ] **Look less "trivial" for the complexity multiplier.** One command runs end to end on any SQLite database, and the tool draws the ER diagram with broken rules in red.
+- [x] **Class paper template, not IEEE.** A4, one column, Times New Roman 10 pt, numbered capital headings ("1. INTRODUCTION"), table captions above tables, figure captions below figures, equations numbered on the right.
+- [x] **Delete every template placeholder.** "Please use this template…", "A B Author1…", the sample addresses and emails, "TABLE here", "IMAGE or DIAGRAM here", the NOTE about references, and all sample references.
+- [x] **Authors.** All four full names, department, university and emails.
+- [x] **No LLM in Method B.** We have no API key and spend no money, so Method B is the clean + tolerant checker.
+- [x] **Look less "trivial" for the complexity multiplier.** One command runs end to end on any SQLite database, and the tool draws the ER diagram with broken rules in red.
 - [ ] **Avoid AI-misuse penalties (−6 each).** Rewrite any drafted text in your own words, open every reference to confirm it exists, make every number match a real run, and check the PDF for strange symbols or leftover text.
 - [ ] **Code submission rules.** Source code inside the zip (no GitHub links), plus a README with how to run it, toy input and expected output.
 - [ ] **Booth grading.** At least 6 visitors must grade us, and we must grade at least 4 other groups.
@@ -200,7 +200,7 @@ Each person owns one part of the code, writes the paper section about that part,
 - [x] Check Canvas for the paper deadline (Tue Dec 1)
 - [x] Let the checker take `normalize` and `threshold` settings so Nick's Method B plugs in
 - [x] `run.py`: one command produces the report
-- [ ] Merge everyone's code and test end to end on the toy data
+- [x] Merge everyone's code and test end to end on the toy data
 - [ ] README: how to run, toy input, expected output
 - [x] Paper: Method section
 - [x] Paper: Abstract (after the results are in)
@@ -214,8 +214,8 @@ Each person owns one part of the code, writes the paper section about that part,
 - [ ] Toy demo: a wrong toy diagram and some dirty toy rows, so the booth demo shows red
 - [x] Error injector: flip cardinality, flip participation, wrong key, wrong foreign-key target; label each case with every rule it breaks (one `labels.csv` row per case and rule)
 - [x] Dirty-data injector: fixable dirt (extra spaces, case changes, hidden characters) and unfixable dirt (typos, deleted rows)
-- [ ] Generate the full set of test cases
-- [ ] Paper: Data section and Table 1 (tables, rows and relationships per database)
+- [x] Generate the full set of test cases
+- [x] Paper: Data section and Table 1 (tables, rows and relationships per database)
 
 #### Nick
 
@@ -229,7 +229,7 @@ Each person owns one part of the code, writes the paper section about that part,
 
 #### Minh
 
-- [ ] Set up the paper in the class template and remove all placeholders
+- [x] Set up the paper in the class template and remove all placeholders
 - [x] Figure 1: pipeline diagram (diagram + data → checks → report)
 - [x] Red-edge ER diagram drawing with networkx and matplotlib (broken rules in red, fix as a label)
 - [ ] PowerPoint poster, 6+ slides: title and members, motivation, method, data, results, highlights; export a PDF
@@ -264,8 +264,8 @@ Dat submits one copy for the team, as two separate uploads named with the submit
 
 ### Open questions
 
-- [ ] When is the final submission deadline? (Dat checks Canvas on Tue Dec 1.)
-- [ ] Team: agree on "How we score the methods", especially that dirt never changes the correct answers
+- [x] When is the final submission deadline? (Dat checks Canvas on Tue Dec 1.)
+- [x] Team: agree on "How we score the methods", especially that dirt never changes the correct answers
 - [ ] Which day in Dec 7–11 is our booth, and what is our Team ID?
-- [ ] Full names and emails for Thang, Nick and Minh, for the author block
+- [x] Full names and emails for Thang, Nick and Minh, for the author block
 - [ ] Does the PowerPoint itself also need to be uploaded, or only the PDF inside the zip?
