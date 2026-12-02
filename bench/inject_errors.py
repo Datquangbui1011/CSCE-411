@@ -29,6 +29,7 @@ import csv
 import json
 import os
 import random
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Any, Iterator
@@ -188,11 +189,17 @@ def main(argv: list[str] | None = None) -> int:
         help=f"key and foreign-key changes kept per entity or relationship (default {MAX_PER_TARGET}; 0 = all)",
     )
     args = parser.parse_args(argv)
+    if args.max_per_target < 0:
+        parser.error("--max-per-target must be 0 (keep all) or more")
 
-    raw = json.loads(Path(args.diagram).read_text(encoding="utf-8"))
-    load_diagram(args.diagram)  # fail early with the format's own error messages
-    tables = load_tables(args.data)
-    problems = missing_in_data(parse_diagram(raw), tables)
+    try:
+        diagram = load_diagram(args.diagram)  # the format's own error messages
+        raw = json.loads(Path(args.diagram).read_text(encoding="utf-8"))
+        tables = load_tables(args.data)
+    except (OSError, ValueError, sqlite3.Error) as exc:  # same input problems as run.py; DiagramError is a ValueError
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    problems = missing_in_data(diagram, tables)
     if problems:
         print("error: " + "; ".join(problems), file=sys.stderr)
         return 2

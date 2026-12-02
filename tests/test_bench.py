@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import json
 import sqlite3
 import tempfile
 import unicodedata
 import unittest
+import warnings
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
-from bench.inject_dirty import dirt_columns, dirty_copy
+from bench import inject_errors, make_diagrams
+from bench.inject_dirty import _can_typo, _typo, dirt_columns, dirty_copy
 from bench.inject_errors import ERROR_TYPES, make_cases, write_cases
 from erchecker.checks import METHOD_A, VIOLATED, Settings, run_checks
 from erchecker.clean import ZERO_WIDTH
@@ -128,7 +133,7 @@ class DirtInjector(unittest.TestCase):
     def test_fixable_dirt_in_integer_columns(self):
         with tempfile.TemporaryDirectory() as tmp:
             db = Path(tmp) / "t.db"
-            with sqlite3.connect(db) as con:
+            with contextlib.closing(sqlite3.connect(db)) as con:
                 con.executescript(
                     "CREATE TABLE p(id INTEGER PRIMARY KEY); INSERT INTO p VALUES (7), (8);"
                     "CREATE TABLE c(id INTEGER PRIMARY KEY, p_id INTEGER);"
@@ -184,6 +189,152 @@ class DirtInjector(unittest.TestCase):
             dirty_copy(self.tables, self.diagram, "messy", 0.1)
         with self.assertRaises(ValueError):
             dirty_copy(self.tables, self.diagram, "fixable", 1.5)
+
+    def test_unfixable_typos_in_float_columns_stay_numbers(self):
+        tables = {"p": pd.DataFrame({"id": [1.5, 2.25, 3.0, 4.75, float("nan"), 1e-05]})}
+        diagram = parse_diagram(
+            {"name": "f", "entities": [{"name": "P", "table": "p", "key": ["id"]}], "relationships": []}
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")  # newer pandas makes the old FutureWarning an error
+            dirty = dirty_copy(tables, diagram, "unfixable", 0.5, seed=4)
+        self.assertEqual(dirty["p"]["id"].dtype, "float64")
+        changed = [i for i in dirty["p"].index if dirty["p"].at[i, "id"] != tables["p"].at[i, "id"]]
+        self.assertTrue(all(not pd.isna(tables["p"].at[i, "id"]) for i in changed))
+
+    def test_typo_always_changes_a_value_it_picks(self):
+        rng = np.random.default_rng(0)
+        for value in [7, -12, 0, 3.0, 1.5, 1e-05, 2.5e300, 0.1 + 0.2, -0.75, "AB12", "x"]:
+            for _ in range(20):
+                new = _typo(value, rng)
+                self.assertNotEqual(spec_normalize(new), spec_normalize(value), value)
+                self.assertEqual(type(new), type(value))
+
+    def test_booleans_and_infinities_are_never_picked_for_typos(self):
+        self.assertFalse(_can_typo(True))
+        self.assertFalse(_can_typo(float("inf")))
+        self.assertTrue(_can_typo(1.5))
+        self.assertTrue(_can_typo("a"))
+
+
+def diagram_for(sql: str) -> tuple[dict, dict]:
+    """The diagram make_diagrams writes for a small SQLite schema, and its tables."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "t.db"
+        with contextlib.closing(sqlite3.connect(path)) as con:
+            con.executescript(sql)
+            con.commit()
+        with contextlib.redirect_stderr(io.StringIO()):
+            raw = make_diagrams.build_diagram("t", make_diagrams.read_schema(path))
+        return raw, load_tables(path)
+
+
+class MakeDiagrams(unittest.TestCase):
+    def rel(self, raw, name):
+        return next(r for r in raw["relationships"] if r["name"] == name)
+
+    def test_foreign_keys_become_1_to_n_and_not_null_means_total(self):
+        raw, _ = diagram_for(
+            "CREATE TABLE p(id INTEGER PRIMARY KEY);"
+            "CREATE TABLE c(id INTEGER PRIMARY KEY, must INTEGER NOT NULL REFERENCES p(id), may INTEGER REFERENCES p(id));"
+        )
+        self.assertEqual([e["name"] for e in raw["entities"]], ["c", "p"])
+        must, may = self.rel(raw, "c_must"), self.rel(raw, "c_may")
+        self.assertEqual((must["cardinality"], must["left"]["entity"], must["right"]["entity"]), ("1:N", "p", "c"))
+        self.assertEqual(must["right"]["participation"], "total")
+        self.assertEqual(may["right"]["participation"], "partial")
+        self.assertEqual(must["left"]["participation"], "partial")
+
+    def test_references_without_a_column_list_means_the_primary_key(self):
+        raw, _ = diagram_for(
+            "CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(id INTEGER PRIMARY KEY, p_id INTEGER REFERENCES p);"
+        )
+        self.assertEqual(self.rel(raw, "c_p_id")["via"]["columns"], ["p_id"])
+
+    def test_foreign_key_to_a_non_key_column_is_skipped(self):
+        raw, _ = diagram_for(
+            "CREATE TABLE p(id INTEGER PRIMARY KEY, code TEXT UNIQUE);"
+            "CREATE TABLE c(id INTEGER PRIMARY KEY, p_code TEXT REFERENCES p(code));"
+        )
+        self.assertEqual(raw["relationships"], [])
+
+    def test_junction_becomes_m_to_n(self):
+        raw, _ = diagram_for(
+            "CREATE TABLE a(id INTEGER PRIMARY KEY); CREATE TABLE b(id INTEGER PRIMARY KEY);"
+            "CREATE TABLE ab(a_id INTEGER REFERENCES a(id), b_id INTEGER REFERENCES b, PRIMARY KEY(a_id, b_id));"
+        )
+        self.assertEqual(sorted(e["name"] for e in raw["entities"]), ["a", "b"])
+        ab = self.rel(raw, "ab")
+        self.assertEqual(ab["cardinality"], "M:N")
+        self.assertEqual((ab["left"]["entity"], ab["right"]["entity"]), ("a", "b"))
+        self.assertEqual((ab["via"]["left_columns"], ab["via"]["right_columns"]), (["a_id"], ["b_id"]))
+
+    def test_junction_shape_pointing_at_a_keyless_table_or_non_key_column_stays_an_entity(self):
+        raw, tables = diagram_for(
+            "CREATE TABLE a(id INTEGER PRIMARY KEY, code TEXT UNIQUE); CREATE TABLE b(x INTEGER UNIQUE);"
+            "CREATE TABLE ab(a_id INTEGER REFERENCES a(id), b_x INTEGER REFERENCES b(x), PRIMARY KEY(a_id, b_x));"
+            "CREATE TABLE ac(a_code TEXT REFERENCES a(code), a_id INTEGER REFERENCES a(id), PRIMARY KEY(a_code, a_id));"
+            "INSERT INTO a VALUES (1, 'one'); INSERT INTO b VALUES (5); INSERT INTO ab VALUES (1, 5);"
+            "INSERT INTO ac VALUES ('one', 1);"
+        )
+        self.assertEqual(sorted(e["name"] for e in raw["entities"]), ["a", "ab", "ac"])
+        self.assertEqual(sorted(r["name"] for r in raw["relationships"]), ["ab_a_id", "ac_a_id"])
+        self.assertEqual(make_diagrams.loosen_to_fit(raw, tables), [])
+
+    def test_loosen_to_fit_relaxes_participation_only(self):
+        raw, tables = diagram_for(
+            "CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(id INTEGER PRIMARY KEY, p_id INTEGER REFERENCES p(id));"
+            "INSERT INTO p VALUES (1), (2); INSERT INTO c VALUES (1, 1), (2, NULL);"
+        )
+        rel = self.rel(raw, "c_p_id")
+        rel["right"]["participation"] = "total"  # c 2 has no parent
+        changes = make_diagrams.loosen_to_fit(raw, tables)
+        self.assertEqual(len(changes), 1)
+        self.assertEqual(rel["right"]["participation"], "partial")
+
+        tables["p"].loc[len(tables["p"])] = [1]  # p's key now repeats
+        with self.assertRaises(ValueError):
+            make_diagrams.loosen_to_fit(raw, tables)
+
+    def test_committed_diagrams_match_the_script(self):
+        for name in ("chinook", "northwind", "sakila"):
+            db = ROOT / "data" / "databases" / f"{name}.db"
+            if not db.exists():
+                self.skipTest("databases not downloaded (README, Setup)")
+            with self.subTest(name), contextlib.redirect_stderr(io.StringIO()):
+                raw = make_diagrams.build_diagram(name, make_diagrams.read_schema(db))
+                self.assertEqual(make_diagrams.loosen_to_fit(raw, load_tables(db)), [])
+                committed = json.loads((ROOT / "data" / "diagrams" / f"{name}.json").read_text(encoding="utf-8"))
+                self.assertEqual(raw, committed)
+
+
+class InjectErrorsCommand(unittest.TestCase):
+    def run_main(self, *args):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            try:
+                code = inject_errors.main(list(args))
+            except SystemExit as exc:
+                code = exc.code
+        return code, err.getvalue()
+
+    def test_bad_diagram_file_is_a_one_line_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for text in ('{"name": 1}', "not json"):
+                bad = Path(tmp) / "bad.json"
+                bad.write_text(text, encoding="utf-8")
+                code, err = self.run_main("--diagram", str(bad), "--data", str(TOY), "--out", str(Path(tmp) / "out"))
+                self.assertEqual(code, 2)
+                self.assertTrue(err.startswith("error: "), err)
+                self.assertNotIn("Traceback", err)
+
+    def test_negative_max_per_target_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, err = self.run_main(
+                "--diagram", str(TOY / "diagram.json"), "--data", str(TOY), "--out", tmp, "--max-per-target", "-1"
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("--max-per-target", err)
 
 
 if __name__ == "__main__":

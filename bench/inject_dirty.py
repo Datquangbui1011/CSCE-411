@@ -52,12 +52,17 @@ def dirty_copy(
         if table not in out or column not in out[table].columns:
             continue
         frame = out[table]
-        filled = frame.index[~_is_empty(frame[column])]
-        picked = _choose(filled, rate, rng)
+        usable = ~_is_empty(frame[column])
+        if kind == "unfixable":
+            usable &= frame[column].map(_can_typo).astype(bool)  # so the real dirt rate is `rate`
+        picked = _choose(frame.index[usable], rate, rng)
         if not len(picked):
             continue
         dirty = [add_dirt(frame.at[i, column], rng) for i in picked]
-        if kind == "fixable" and not pd.api.types.is_object_dtype(frame[column]):
+        numeric = pd.api.types.is_numeric_dtype(frame[column]) and not pd.api.types.is_bool_dtype(frame[column])
+        if not pd.api.types.is_object_dtype(frame[column]) and (
+            kind == "fixable" or (numeric and not all(_is_number(v) for v in dirty))
+        ):
             frame[column] = frame[column].astype(object)  # " 7" cannot live in an integer column
         frame.loc[picked, column] = pd.Series(dirty, index=picked, dtype=object if kind == "fixable" else None)
 
@@ -132,22 +137,49 @@ def _case(text: str, rng: np.random.Generator) -> str:
 # --- unfixable dirt: a one-character typo that no cleaning can undo ---
 
 
-def _typo(value: Any, rng: np.random.Generator) -> Any:
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, (bool, np.bool_))
+
+
+def _can_typo(value: Any) -> bool:
+    """Whether _typo changes the value. Booleans and infinities have no character to change."""
     if isinstance(value, (bool, np.bool_)):
-        return value
+        return False
+    if isinstance(value, (float, np.floating)):
+        return bool(np.isfinite(value))
+    return _is_number(value) or bool(_text(value))
+
+
+def _typo(value: Any, rng: np.random.Generator) -> Any:
+    """Change one character. Numbers stay numbers of the same type, so the column keeps its type."""
     if isinstance(value, (int, np.integer)):
-        digits = str(abs(int(value)))
-        pos = int(rng.integers(len(digits)))
-        choices = [d for d in "0123456789" if d != digits[pos] and not (pos == 0 and d == "0" and len(digits) > 1)]
-        new = digits[:pos] + choices[rng.integers(len(choices))] + digits[pos + 1 :]
-        return int(new) * (-1 if int(value) < 0 else 1)
+        return _typo_int(int(value), rng)
+    if isinstance(value, (float, np.floating)):
+        if float(value).is_integer() and abs(value) < 2**53:  # 7.0 -> 1.0, like the integer 7 -> 1
+            return float(_typo_int(int(value), rng))
+        mantissa, e, exponent = repr(float(value)).partition("e")  # never touch the exponent
+        positions = [i for i, ch in enumerate(mantissa) if ch.isdigit()]
+        # A change in the 17th digit can round back to the same float; the first nonzero digit never does.
+        first = next(i for i in positions if mantissa[i] != "0")
+        for pos in [positions[rng.integers(len(positions))], first]:
+            choices = [d for d in "0123456789" if d != mantissa[pos]]
+            new = float(mantissa[:pos] + choices[rng.integers(len(choices))] + mantissa[pos + 1 :] + e + exponent)
+            if new != value:
+                return new
+        raise AssertionError(f"no typo found for {value!r}")  # unreachable
     text = _text(value)
-    if not text:
-        return value
     pos = int(rng.integers(len(text)))
     old = text[pos].casefold()
     choices = [c for c in TYPO_CHARS if c != old]
     return text[:pos] + choices[rng.integers(len(choices))] + text[pos + 1 :]
+
+
+def _typo_int(value: int, rng: np.random.Generator) -> int:
+    digits = str(abs(value))
+    pos = int(rng.integers(len(digits)))
+    choices = [d for d in "0123456789" if d != digits[pos] and not (pos == 0 and d == "0" and len(digits) > 1)]
+    new = digits[:pos] + choices[rng.integers(len(choices))] + digits[pos + 1 :]
+    return int(new) * (-1 if value < 0 else 1)
 
 
 def main(argv: list[str] | None = None) -> int:
