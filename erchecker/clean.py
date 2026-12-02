@@ -7,21 +7,22 @@ only in spacing, letter case or invisible characters then count as equal.
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Any
 
-# Characters that are invisible but make two strings unequal. Add more as you find them.
-ZERO_WIDTH = ("​", "‌", "‍", "⁠", "﻿")
+import numpy as np
+import pandas as pd
+
+# Invisible characters that can appear inside an otherwise valid identifier.
+ZERO_WIDTH = ("\u200b", "\u200c", "\u200d", "\u2060", "\ufeff")
+_REMOVE_ZERO_WIDTH = str.maketrans("", "", "".join(ZERO_WIDTH))
 
 
 def normalize(value: Any) -> Any:
-    """Return a cleaned version of `value` for comparison.
-
-    Must:
-      - return missing values (None, NaN, pd.NA) unchanged, so they still count as empty
-      - turn every other value into a string, so 7 and " 7" can compare equal
-      - apply Unicode NFKC normalization (unicodedata.normalize)
-      - remove the ZERO_WIDTH characters
-      - trim spaces at both ends
-      - ignore letter case (str.casefold)
-    """
-    raise NotImplementedError
+    """Return a normalized comparison string, preserving missing values."""
+    if pd.isna(value):
+        return value
+    if isinstance(value, (float, np.floating)) and value.is_integer():
+        value = int(value)
+    text = unicodedata.normalize("NFKC", str(value))
+    return text.translate(_REMOVE_ZERO_WIDTH).strip().casefold()

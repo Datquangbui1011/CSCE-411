@@ -14,6 +14,36 @@ Python 3.10 or newer.
 pip install -r requirements.txt
 ```
 
+### Databases
+
+The three SQLite files are not in git. Download them into `data/databases/`:
+
+```bash
+curl -L -o data/databases/chinook.db https://github.com/lerocha/chinook-database/releases/download/v1.4.5/Chinook_Sqlite.sqlite
+curl -L -o data/databases/northwind.db https://raw.githubusercontent.com/jpwhite3/northwind-SQLite3/main/dist/northwind.db
+curl -L -o data/databases/sakila.db https://raw.githubusercontent.com/bradleygrant/sakila-sqlite3/main/sakila_master.db
+```
+
+| Database | Tables | Rows | Entities | Relationships (1:N / M:N) | Rules |
+| --- | --- | --- | --- | --- | --- |
+| Chinook | 11 | 15,607 | 10 | 10 (9 / 1) | 35 |
+| Northwind | 13 | 625,890 | 10 | 10 (7 / 3) | 31 |
+| Sakila | 16 | 46,273 | 14 | 20 (18 / 2) | 70 |
+
+Northwind's `Order Details` alone has 609,283 rows. Two Northwind tables (`CustomerCustomerDemo`, `CustomerDemographics`) and Sakila's `film_text` are empty.
+
+The correct diagrams in `data/diagrams/` come from each database's own schema (`python -m bench.make_diagrams --data data/databases/chinook.db --out data/diagrams/chinook.json`); see that script's docstring for how keys, junction tables and participation are decided. All three are all VALID on their data, and none needed loosening.
+
+### Test cases
+
+```bash
+python -m bench.inject_errors --diagram data/diagrams/chinook.json --data data/databases/chinook.db --out data/cases/chinook
+python -m bench.inject_errors --diagram data/diagrams/northwind.json --data data/databases/northwind.db --out data/cases/northwind
+python -m bench.inject_errors --diagram data/diagrams/sakila.json --data data/databases/sakila.db --out data/cases/sakila
+```
+
+With the default seed 0 and `--max-per-target 3` this makes 178 cases (Chinook 45, Northwind 51, Sakila 82). Each folder gets `case_NNNN.json`, `labels.csv` and `meta.json` (which database and correct diagram the cases came from). Dirty copies come from `bench.inject_dirty.dirty_copy(tables, diagram, kind, rate, seed)` with kind `"fixable"` or `"unfixable"`.
+
 ## Run
 
 From the repo root:
@@ -34,7 +64,20 @@ python run.py --data data/toy --diagram data/toy/diagram.json --method B --thres
 
 Exit code: 0 = every rule valid, 1 = at least one rule violated, 2 = input problem, 3 = a check or Method B cleaning is not implemented yet (result incomplete).
 
-Benchmark scripts run as modules from the repo root, e.g. `python -m bench.run_experiments`.
+After generating the cases above, run the experiments from the repo root:
+
+```bash
+python -m bench.run_experiments --cases data/cases --out results/paper --dirt-rate 0.01 0.05 0.10 --seed 0
+python -m bench.runtime --out results/paper --batch-rows 1000000
+python -m bench.paper_figures --out results/paper
+```
+
+The accuracy runner compares the same cases and seed at each requested dirt rate. New case metadata stores paths relative to the case folder. The runner also reads older project-relative paths. It writes one row per case and setting in `case_scores.csv`. It pools the counts across cases to calculate precision, recall, and F1 in `metrics.csv`. Each dirty copy uses the correct diagram to choose which columns to change. All methods see the same copy. Precision is undefined when a method raises no flags. The raw CSV leaves it blank and Table 2 displays a dash. The stricter and looser thresholds use the same violation counts.
+
+For runtime, each new copy gets its own key values and matching references. The row limit groups whole copies into batches that fit in memory. Northwind used one copy per batch at every scale, so Figure 4 measures throughput over independent copies. The timer covers the checks on every batch. Loading and copying are outside the timer. Use `--batch-rows 0` to check each scale in one pass on a machine with enough memory. The runtime CSV records the number of batches for every measurement.
+
+The checked-in [benchmark results](results/paper/) include both input summaries for the tables, the per-case scores, all 18 timings, the figures, and [Nick’s poster slide](results/paper/results-slide.pptx). The paper run used 178 changed diagrams and 340 labeled violations. At 1% dirt across the three data versions, pooled F1 was 0.233 for A and 0.310, 0.479, and 0.920 for B at 0%, 1%, and 5%. At 5% dirt, B at 5% tolerance still led (0.498). At 10% dirt, B at zero tolerance narrowly led (0.278 versus 0.275 at 5% tolerance). Figure 3 shows pooled F1 across all three injection rates for the selected seed. Tables 2–3 and the left panel use the rate selected with `bench.paper_figures --dirt-rate` (default 1%).
+
 
 Tests (no extra installs needed):
 
@@ -64,18 +107,21 @@ Git cannot merge two edits of a Word file. Before you edit, pull. Right after yo
 | `run.py` | Command-line entry point | Dat | Works |
 | `erchecker/diagram.py` | Loads and validates the diagram JSON, lists its rules | Dat | Works |
 | `erchecker/loader.py` | Loads a SQLite file or CSV folder into pandas | Dat | Works |
-| `erchecker/checks.py` | The four checks; Method A and B settings | Dat | Works (Method B waits on `clean.py`) |
+| `erchecker/checks.py` | The four checks; Method A and B settings | Dat | Works |
 | `erchecker/report.py` | Text and JSON report | Dat | Works |
-| `erchecker/clean.py` | Method B value cleaning | Nick | Stub |
+| `erchecker/clean.py` | Method B value cleaning | Nick | Works |
 | `erchecker/draw.py` | ER diagram drawing with broken rules in red | Minh | Works |
 | `make_figure1.py` | Figure 1 pipeline diagram for the paper | Minh | Added |
-| `tests/` | Tests for the checks, clean and dirty data, exit codes | Dat | 14 tests pass |
-| `bench/inject_errors.py` | Wrong diagrams plus labels | Thang | Stub |
-| `bench/inject_dirty.py` | Dirty copies of the data | Thang | Stub |
-| `bench/run_experiments.py` | Runs A and B, computes metrics, makes figures | Nick | Stub |
+| `tests/` | Tests for the checks, clean and dirty data, exit codes, injectors, scoring and scaling | Dat, Thang, Nick | See test command above |
+| `bench/inject_errors.py` | Wrong diagrams plus labels | Thang | Works |
+| `bench/inject_dirty.py` | Dirty copies of the data | Thang | Works |
+| `bench/make_diagrams.py` | Correct diagram from a SQLite schema, checked against the data | Thang | Works |
+| `bench/run_experiments.py` | Runs A and B and computes accuracy metrics | Nick | Works |
+| `bench/runtime.py` | Scales the databases and times both methods | Nick | Implemented |
+| `bench/paper_figures.py` | Builds Tables 2–3 and Figures 2–4 | Nick | Implemented |
 | `data/toy/` | Toy tables (CSV) and their correct diagram | Thang | Example in place |
-| `data/diagrams/` | Correct diagrams for Chinook, Northwind, Sakila | Thang | Empty |
-| `data/databases/` | Downloaded SQLite files (not in git) | Thang | Empty |
+| `data/diagrams/` | Correct diagrams for Chinook, Northwind, Sakila | Thang | Done, all VALID |
+| `data/databases/` | Downloaded SQLite files (not in git) | Thang | See Setup |
 | `docs/diagram-format.md` | Diagram JSON format and rule ids | Dat | Done |
 
 Each stub's docstring says exactly what it must do. Rule ids (for example `cardinality:places`) are shared by the checker, the error injector and the experiment runner, so keep them as defined in [docs/diagram-format.md](docs/diagram-format.md).
@@ -162,24 +208,24 @@ Each person owns one part of the code, writes the paper section about that part,
 
 #### Thang
 
-- [ ] Download Chinook, Northwind and Sakila as SQLite files
-- [ ] Write the correct diagram JSON for each database
-- [ ] Make sure each correct diagram is all VALID on its clean data
+- [x] Download Chinook, Northwind and Sakila as SQLite files
+- [x] Write the correct diagram JSON for each database
+- [x] Make sure each correct diagram is all VALID on its clean data
 - [ ] Toy demo: a wrong toy diagram and some dirty toy rows, so the booth demo shows red
-- [ ] Error injector: flip cardinality, flip participation, wrong key, wrong foreign-key target; label each case with every rule it breaks (one `labels.csv` row per case and rule)
-- [ ] Dirty-data injector: fixable dirt (extra spaces, case changes, hidden characters) and unfixable dirt (typos, deleted rows)
+- [x] Error injector: flip cardinality, flip participation, wrong key, wrong foreign-key target; label each case with every rule it breaks (one `labels.csv` row per case and rule)
+- [x] Dirty-data injector: fixable dirt (extra spaces, case changes, hidden characters) and unfixable dirt (typos, deleted rows)
 - [ ] Generate the full set of test cases
 - [ ] Paper: Data section and Table 1 (tables, rows and relationships per database)
 
 #### Nick
 
-- [ ] Cleaning function: trim spaces, ignore case, normalize Unicode, remove zero-width characters (due Tue Dec 1)
-- [ ] Threshold logic for X = 0%, 1%, 5%
-- [ ] Experiment runner: run Method A and Method B on every test case, on clean, fixable-dirt and unfixable-dirt data; score against each case's set of correct rules
-- [ ] 10x and 100x copies of each database (keys renumbered so they stay unique)
-- [ ] Metrics: precision, recall and F1, overall, per error type and per data version; runtime on 1x, 10x and 100x
-- [ ] Tables 2–3 and Figures 2–4 with matplotlib
-- [ ] Paper: Results and Discussion
+- [x] Cleaning function: trim spaces, ignore case, normalize Unicode, remove zero-width characters (due Tue Dec 1)
+- [x] Threshold logic for X = 0%, 1%, 5%
+- [x] Experiment runner: run Method A and Method B on every test case, on clean, fixable-dirt and unfixable-dirt data; score against each case's set of correct rules
+- [x] 10x and 100x copies of each database (keys renumbered so they stay unique)
+- [x] Metrics: precision, recall and F1, overall, per error type and per data version; runtime on 1x, 10x and 100x
+- [x] Tables 2–3 and Figures 2–4 with matplotlib
+- [x] Paper: Results and Discussion
 
 #### Minh
 

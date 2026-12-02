@@ -71,7 +71,8 @@ def read_columns(tables: Tables, table: str, columns: tuple[str, ...], settings:
     frame = tables[table].loc[:, list(columns)].copy()
     if settings.normalize is None:
         return frame
-    return frame.apply(lambda column: column.map(settings.normalize))
+    # Keep nullable integers as integers. Pandas otherwise maps 7 as 7.0 next to a missing value.
+    return frame.apply(lambda column: column.astype(object).map(settings.normalize))
 
 
 def check_key(rule: Rule, diagram: Diagram, tables: Tables, settings: Settings) -> RuleResult:
