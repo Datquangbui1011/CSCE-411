@@ -64,6 +64,32 @@ python run.py --data data/toy --diagram data/toy/diagram.json --method B --thres
 
 Exit code: 0 = every rule valid, 1 = at least one rule violated, 2 = input problem, 3 = a check or Method B cleaning is not implemented yet (result incomplete).
 
+### Booth demo
+
+Four commands on the toy shop in `data/toy/` (4 customers, 4 orders, 4 products, 3 departments, 6 employees). Add `--draw demo.png` to any of them to get the ER diagram with broken rules in red.
+
+```bash
+python run.py --data data/toy --diagram data/toy/diagram.json
+python run.py --data data/toy --diagram data/toy/wrong_diagram.json
+python run.py --data data/toy_dirty --diagram data/toy/diagram.json
+python run.py --data data/toy_dirty --diagram data/toy/diagram.json --method B
+```
+
+| Step | Input | Expected output |
+| --- | --- | --- |
+| 1. Correct diagram, clean data | `diagram.json` on `data/toy` | `Score: 17/17 rules valid (100%)`, exit 0 |
+| 2. Wrong diagram | `wrong_diagram.json` on `data/toy` | `Score: 16/18 rules valid (89%)`, exit 1. `cardinality:places` is VIOLATED because the diagram says each customer places one order (1:1), but Alice (customer 1) has orders 101 and 102; fix: change it to 1:N. `participation:contains.right` is VIOLATED because the diagram says every product is ordered, but nobody ordered P4 (USB Cable); fix: make it partial. |
+| 3. Dirty data, Method A | `diagram.json` on `data/toy_dirty` | `Score: 11/17 rules valid (65%)`, exit 1. Six foreign-key and participation rules are flagged although the diagram is correct, because values like `" D1"`, `"e1"`, `" 102  "`, `"p4"` and IDs with hidden zero-width characters no longer match exactly. |
+| 4. Same dirty data, Method B | `--method B` | `Score: 17/17 rules valid (100%)`, exit 0: cleaning undoes the spaces, letter case and hidden characters. |
+
+`wrong_diagram.json` is `diagram.json` with two changes: `places` is 1:1 instead of 1:N, and the Product side of `contains` is total instead of partial. `data/toy_dirty/` is made by the dirt injector and can be remade with:
+
+```bash
+python -m bench.inject_dirty --data data/toy --diagram data/toy/diagram.json --kind fixable --rate 0.3 --out data/toy_dirty
+```
+
+`tests/test_demo.py` checks all four steps, so the demo cannot break unnoticed.
+
 After generating the cases above, run the experiments from the repo root:
 
 ```bash
@@ -119,7 +145,8 @@ Git cannot merge two edits of a Word file. Before you edit, pull. Right after yo
 | `bench/run_experiments.py` | Runs A and B and computes accuracy metrics | Nick | Works |
 | `bench/runtime.py` | Scales the databases and times both methods | Nick | Implemented |
 | `bench/paper_figures.py` | Builds Tables 2–3 and Figures 2–4 | Nick | Implemented |
-| `data/toy/` | Toy tables (CSV) and their correct diagram | Thang | Example in place |
+| `data/toy/` | Toy tables (CSV), their correct diagram and a wrong diagram for the demo | Thang | Done |
+| `data/toy_dirty/` | The toy tables with formatting noise, for the demo | Thang | Done |
 | `data/diagrams/` | Correct diagrams for Chinook, Northwind, Sakila | Thang | Done, all VALID |
 | `data/databases/` | Downloaded SQLite files (not in git) | Thang | See Setup |
 | `docs/diagram-format.md` | Diagram JSON format and rule ids | Dat | Done |
@@ -211,7 +238,7 @@ Each person owns one part of the code, writes the paper section about that part,
 - [x] Download Chinook, Northwind and Sakila as SQLite files
 - [x] Write the correct diagram JSON for each database
 - [x] Make sure each correct diagram is all VALID on its clean data
-- [ ] Toy demo: a wrong toy diagram and some dirty toy rows, so the booth demo shows red
+- [x] Toy demo: a wrong toy diagram and some dirty toy rows, so the booth demo shows red
 - [x] Error injector: flip cardinality, flip participation, wrong key, wrong foreign-key target; label each case with every rule it breaks (one `labels.csv` row per case and rule)
 - [x] Dirty-data injector: fixable dirt (extra spaces, case changes, hidden characters) and unfixable dirt (typos, deleted rows)
 - [x] Generate the full set of test cases
