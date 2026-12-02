@@ -7,8 +7,10 @@ The schema decides everything it can:
   - every table is an entity with its primary key, except junction tables (below)
   - every declared foreign key is a 1:N relationship (no foreign-key column here is declared UNIQUE,
     so none is 1:1), stored in the child table and pointing at the parent's key
-  - a junction table is one whose primary key is exactly two single-column foreign keys; it becomes
-    an M:N relationship, left = the table the first key column points to
+  - a junction table is one whose primary key is exactly two single-column foreign keys, each
+    pointing at an entity's primary key; it becomes an M:N relationship, left = the table the first
+    key column points to. Any other table is an ordinary entity.
+  - a foreign key written `REFERENCES parent` (no column list) points at the parent's primary key
   - participation: the child side of a foreign key is total when its column is NOT NULL, since then
     every child row must have a parent. Everything else is partial, because a schema cannot say
     that every parent must have a child.
@@ -62,7 +64,18 @@ def read_schema(path: Path) -> dict[str, dict[str, Any]]:
     return schema
 
 
+def fk_targets(group: list[tuple[str, str, str | None]], schema: dict[str, dict[str, Any]]) -> list[str | None]:
+    """The parent columns a foreign key points at. For `REFERENCES parent` with no column list,
+    SQLite reports the targets as NULL, and they mean the parent's primary key."""
+    targets = [dst for _src, _table, dst in group]
+    parent = schema.get(group[0][1])
+    if all(t is None for t in targets) and parent is not None and len(parent["pk"]) == len(group):
+        return list(parent["pk"])
+    return targets
+
+
 def is_junction(info: dict[str, Any]) -> bool:
+    """Shape only: the primary key is exactly two single-column foreign keys."""
     fks = info["fks"]
     return (
         len(info["pk"]) == 2
@@ -72,8 +85,24 @@ def is_junction(info: dict[str, Any]) -> bool:
     )
 
 
+def find_junctions(schema: dict[str, dict[str, Any]]) -> set[str]:
+    """Junction-shaped tables whose two foreign keys both point at the primary key of a table that
+    becomes an entity. Any other junction-shaped table stays an ordinary entity, so its foreign
+    keys get the same checks as every other foreign key."""
+    shaped = {t for t, info in schema.items() if is_junction(info)}
+    entity_keys = {t: info["pk"] for t, info in schema.items() if t not in shaped and info["pk"]}
+    junctions = set()
+    for table in sorted(shaped):
+        groups = schema[table]["fks"]
+        if all(g[0][1] in entity_keys and fk_targets(g, schema) == entity_keys[g[0][1]] for g in groups):
+            junctions.add(table)
+        else:
+            print(f"{table}: kept as an entity, not a junction: a foreign key does not point at an entity's primary key", file=sys.stderr)
+    return junctions
+
+
 def build_diagram(name: str, schema: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    junctions = {t for t, info in schema.items() if is_junction(info)}
+    junctions = find_junctions(schema)
     entities = [
         {"name": t, "table": t, "key": info["pk"]}
         for t, info in schema.items()
@@ -100,7 +129,7 @@ def build_diagram(name: str, schema: dict[str, dict[str, Any]]) -> dict[str, Any
             parent = group[0][1]
             if parent not in keyed or table not in keyed:
                 continue
-            if [dst for _s, _t, dst in group] != keyed[parent]:
+            if fk_targets(group, schema) != keyed[parent]:
                 print(f"skipped {table}.{columns}: it does not point at {parent}'s primary key", file=sys.stderr)
                 continue
             required = all(c in info["notnull"] for c in columns)
