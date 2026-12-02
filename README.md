@@ -64,7 +64,20 @@ python run.py --data data/toy --diagram data/toy/diagram.json --method B --thres
 
 Exit code: 0 = every rule valid, 1 = at least one rule violated, 2 = input problem, 3 = a check or Method B cleaning is not implemented yet (result incomplete).
 
-Benchmark scripts run as modules from the repo root, e.g. `python -m bench.run_experiments`.
+After generating the cases above, run the experiments from the repo root:
+
+```bash
+python -m bench.run_experiments --cases data/cases --out results/paper --dirt-rate 0.01 --seed 0
+python -m bench.runtime --out results/paper --batch-rows 1000000
+python -m bench.paper_figures --out results/paper
+```
+
+The accuracy runner writes one row per case and setting in `case_scores.csv`. It pools the counts across cases to calculate precision, recall, and F1 in `metrics.csv`. Each dirty copy uses the correct diagram to choose which columns to change. All methods see the same copy. The stricter and looser thresholds use the same violation counts.
+
+For runtime, each new copy gets its own key values and matching references. The row limit groups whole copies into batches that fit in memory. The timer covers the checks on every batch. Loading and copying are outside the timer. Use `--batch-rows 0` to check each scale in one pass on a machine with enough memory. The runtime CSV records the number of batches for every measurement.
+
+The checked-in [benchmark results](results/paper/) include both input summaries for the tables, the per-case scores, all 18 timings, the figures, and [Nick’s poster slide](results/paper/results-slide.pptx). The paper run used 178 changed diagrams and 340 labeled violations. Across the three data versions, pooled F1 was 0.233 for A and 0.310, 0.479, and 0.920 for B at 0%, 1%, and 5%.
+
 
 Tests (no extra installs needed):
 
@@ -94,16 +107,18 @@ Git cannot merge two edits of a Word file. Before you edit, pull. Right after yo
 | `run.py` | Command-line entry point | Dat | Works |
 | `erchecker/diagram.py` | Loads and validates the diagram JSON, lists its rules | Dat | Works |
 | `erchecker/loader.py` | Loads a SQLite file or CSV folder into pandas | Dat | Works |
-| `erchecker/checks.py` | The four checks; Method A and B settings | Dat | Works (Method B waits on `clean.py`) |
+| `erchecker/checks.py` | The four checks; Method A and B settings | Dat | Works |
 | `erchecker/report.py` | Text and JSON report | Dat | Works |
-| `erchecker/clean.py` | Method B value cleaning | Nick | Stub |
+| `erchecker/clean.py` | Method B value cleaning | Nick | Works |
 | `erchecker/draw.py` | ER diagram drawing with broken rules in red | Minh | Works |
 | `make_figure1.py` | Figure 1 pipeline diagram for the paper | Minh | Added |
-| `tests/` | Tests for the checks, clean and dirty data, exit codes, both injectors | Dat, Thang | 31 tests pass |
+| `tests/` | Tests for the checks, clean and dirty data, exit codes, injectors, scoring and scaling | Dat, Thang, Nick | See test command above |
 | `bench/inject_errors.py` | Wrong diagrams plus labels | Thang | Works |
 | `bench/inject_dirty.py` | Dirty copies of the data | Thang | Works |
 | `bench/make_diagrams.py` | Correct diagram from a SQLite schema, checked against the data | Thang | Works |
-| `bench/run_experiments.py` | Runs A and B, computes metrics, makes figures | Nick | Stub |
+| `bench/run_experiments.py` | Runs A and B and computes accuracy metrics | Nick | Works |
+| `bench/runtime.py` | Scales the databases and times both methods | Nick | Implemented |
+| `bench/paper_figures.py` | Builds Tables 2–3 and Figures 2–4 | Nick | Implemented |
 | `data/toy/` | Toy tables (CSV) and their correct diagram | Thang | Example in place |
 | `data/diagrams/` | Correct diagrams for Chinook, Northwind, Sakila | Thang | Done, all VALID |
 | `data/databases/` | Downloaded SQLite files (not in git) | Thang | See Setup |
@@ -204,13 +219,13 @@ Each person owns one part of the code, writes the paper section about that part,
 
 #### Nick
 
-- [ ] Cleaning function: trim spaces, ignore case, normalize Unicode, remove zero-width characters (due Tue Dec 1)
-- [ ] Threshold logic for X = 0%, 1%, 5%
-- [ ] Experiment runner: run Method A and Method B on every test case, on clean, fixable-dirt and unfixable-dirt data; score against each case's set of correct rules
-- [ ] 10x and 100x copies of each database (keys renumbered so they stay unique)
-- [ ] Metrics: precision, recall and F1, overall, per error type and per data version; runtime on 1x, 10x and 100x
-- [ ] Tables 2–3 and Figures 2–4 with matplotlib
-- [ ] Paper: Results and Discussion
+- [x] Cleaning function: trim spaces, ignore case, normalize Unicode, remove zero-width characters (due Tue Dec 1)
+- [x] Threshold logic for X = 0%, 1%, 5%
+- [x] Experiment runner: run Method A and Method B on every test case, on clean, fixable-dirt and unfixable-dirt data; score against each case's set of correct rules
+- [x] 10x and 100x copies of each database (keys renumbered so they stay unique)
+- [x] Metrics: precision, recall and F1, overall, per error type and per data version; runtime on 1x, 10x and 100x
+- [x] Tables 2–3 and Figures 2–4 with matplotlib
+- [x] Paper: Results and Discussion
 
 #### Minh
 

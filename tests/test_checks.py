@@ -10,22 +10,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from erchecker.checks import METHOD_A, VALID, VIOLATED, Settings, run_checks
+from erchecker.checks import METHOD_A, VALID, VIOLATED, method_b, run_checks
+from erchecker.clean import normalize
 from erchecker.diagram import parse_diagram
 from erchecker.loader import load_tables
 
 ROOT = Path(__file__).resolve().parents[1]
 TOY = ROOT / "data" / "toy"
 TOY_DIAGRAM = json.loads((TOY / "diagram.json").read_text(encoding="utf-8"))
-
-
-def simple_normalize(value):
-    """Stand-in for Nick's clean.normalize in these tests: trim and ignore case."""
-    return value if pd.isna(value) else str(value).strip().casefold()
-
-
-def method_b(threshold=0.0):
-    return Settings(normalize=simple_normalize, threshold=threshold)
 
 
 def toy_tables():
@@ -60,7 +52,7 @@ class CorrectDiagram(unittest.TestCase):
         self.assertEqual(violated(results), set())
 
     def test_method_b_agrees_on_clean_data(self):
-        self.assertEqual(violated(check(diagram(), toy_tables(), method_b())), set())
+        self.assertEqual(violated(check(diagram(), toy_tables(), method_b(0.0))), set())
 
 
 class WrongDiagrams(unittest.TestCase):
@@ -121,6 +113,22 @@ class KeyProblems(unittest.TestCase):
 
 
 class DirtyData(unittest.TestCase):
+    def test_unicode_normalization(self):
+        self.assertEqual(normalize("  Ｓtra\u200bße\u200c\u200d\u2060\ufeff  "), "strasse")
+
+    def test_nullable_integer_foreign_key_matches_integer_key(self):
+        tables = toy_tables()
+        tables["customers"]["customer_id"] = [1, 2, 3, 4]
+        tables["orders"]["customer_id"] = pd.array([1, 1, 2, None], dtype="Int64")
+        result = check(diagram(), tables, method_b(0))
+        self.assertEqual(result["foreign_key:places"].status, VALID)
+        self.assertEqual(result["participation:places.right"].violating, 1)
+
+    def test_missing_values_stay_missing(self):
+        for value in (None, float("nan"), pd.NA):
+            with self.subTest(value=value):
+                self.assertIs(normalize(value), value)
+
     def test_spaces_fool_method_a_in_every_check_but_not_method_b(self):
         tables = toy_tables()
         tables["orders"].loc[0, "customer_id"] = " 1"
@@ -131,13 +139,13 @@ class DirtyData(unittest.TestCase):
             strict,
             {"foreign_key:places", "foreign_key:contains.left", "participation:contains.left"},
         )
-        self.assertEqual(violated(check(diagram(), tables, method_b())), set())
+        self.assertEqual(violated(check(diagram(), tables, method_b(0.0))), set())
 
     def test_case_and_spaces_hide_a_repeated_key_from_method_a(self):
         tables = toy_tables()
         tables["products"].loc[3, "product_id"] = " p1"
         self.assertNotIn("key:Product", violated(check(diagram(), tables)))
-        self.assertIn("key:Product", violated(check(diagram(), tables, method_b())))
+        self.assertIn("key:Product", violated(check(diagram(), tables, method_b(0.0))))
 
     def test_threshold_ignores_a_few_bad_rows(self):
         tables = toy_tables()
@@ -166,7 +174,7 @@ class DirtyData(unittest.TestCase):
         strict = check(parse_diagram(raw), tables)
         self.assertEqual(strict["foreign_key:places"].evidence, [{"row": 1, "customer_id": " 7"}])
         self.assertEqual(strict["cardinality:places"].status, VALID)
-        cleaned = check(parse_diagram(raw), tables, method_b())
+        cleaned = check(parse_diagram(raw), tables, method_b(0.0))
         self.assertEqual(cleaned["foreign_key:places"].status, VALID)
         self.assertEqual(cleaned["cardinality:places"].status, VIOLATED)  # customer 7 now has 2 orders
 
