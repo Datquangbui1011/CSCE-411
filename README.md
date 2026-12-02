@@ -20,8 +20,8 @@ The three SQLite files are not in git. Download them into `data/databases/`:
 
 ```bash
 curl -L -o data/databases/chinook.db https://github.com/lerocha/chinook-database/releases/download/v1.4.5/Chinook_Sqlite.sqlite
-curl -L -o data/databases/northwind.db https://raw.githubusercontent.com/jpwhite3/northwind-SQLite3/main/dist/northwind.db
-curl -L -o data/databases/sakila.db https://raw.githubusercontent.com/bradleygrant/sakila-sqlite3/main/sakila_master.db
+curl -L -o data/databases/northwind.db https://raw.githubusercontent.com/jpwhite3/northwind-SQLite3/4f56e7f5906dfd23b25244c5bfe8fb5da6402efd/dist/northwind.db
+curl -L -o data/databases/sakila.db https://raw.githubusercontent.com/bradleygrant/sakila-sqlite3/9394b42d13888c3d3d3d56cd7e9c84fadafb71c7/sakila_master.db
 ```
 
 | Database | Tables | Rows | Entities | Relationships (1:N / M:N) | Rules |
@@ -112,7 +112,7 @@ Git cannot merge two edits of a Word file. Before you edit, pull. Right after yo
 | `erchecker/clean.py` | Method B value cleaning | Nick | Works |
 | `erchecker/draw.py` | ER diagram drawing with broken rules in red | Minh | Works |
 | `make_figure1.py` | Figure 1 pipeline diagram for the paper | Minh | Added |
-| `tests/` | Tests for the checks, clean and dirty data, exit codes, injectors, scoring and scaling | Dat, Thang, Nick | See test command above |
+| `tests/` | Tests for the checks, clean and dirty data, exit codes, injectors, make_diagrams, scoring and scaling | Dat, Thang, Nick | See test command above |
 | `bench/inject_errors.py` | Wrong diagrams plus labels | Thang | Works |
 | `bench/inject_dirty.py` | Dirty copies of the data | Thang | Works |
 | `bench/make_diagrams.py` | Correct diagram from a SQLite schema, checked against the data | Thang | Works |
