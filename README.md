@@ -82,6 +82,42 @@ python run.py --data data/toy_dirty --diagram data/toy/diagram.json --method B
 | 3. Dirty data, Method A | `diagram.json` on `data/toy_dirty` | `Score: 11/17 rules valid (65%)`, exit 1. Six foreign-key and participation rules are flagged although the diagram is correct, because values like `" D1"`, `"e1"`, `" 102  "`, `"p4"` and IDs with hidden zero-width characters no longer match exactly. |
 | 4. Same dirty data, Method B | `--method B` | `Score: 17/17 rules valid (100%)`, exit 0: cleaning undoes the spaces, letter case and hidden characters. |
 
+Expected output of step 2, the wrong diagram (exit code 1):
+
+```text
+Diagram 'toy-shop-wrong': 5 entities, 4 relationships, 18 rules
+Data data/toy: 6 tables, 27 rows
+Method A (strict)
+
+RULE                          STATUS    BROKEN / CHECKED
+key:Customer                  VALID          0 / 4
+key:Order                     VALID          0 / 4
+key:Product                   VALID          0 / 4
+key:Department                VALID          0 / 3
+key:Employee                  VALID          0 / 6
+foreign_key:places            VALID          0 / 4
+cardinality:places            VIOLATED       1 / 7
+                              e.g. {'Customer': '1', 'Order partners': 2}
+                              fix: places is not 1:1 in the data: change it to 1:N
+participation:places.right    VALID          0 / 4
+foreign_key:contains.left     VALID          0 / 6
+foreign_key:contains.right    VALID          0 / 6
+participation:contains.left   VALID          0 / 4
+participation:contains.right  VIOLATED       1 / 4
+                              e.g. {'row': 3, 'product_id': 'P4'}
+                              fix: 1 Product row(s) never take part in contains: change right participation to partial
+foreign_key:works_in          VALID          0 / 6
+cardinality:works_in          VALID          0 / 6
+participation:works_in.right  VALID          0 / 6
+foreign_key:manages           VALID          0 / 3
+cardinality:manages           VALID          0 / 6
+participation:manages.right   VALID          0 / 3
+
+Score: 16/18 rules valid (89%)
+```
+
+`BROKEN / CHECKED` counts the rows or entity instances that break the rule, out of those checked. For a 1:1 rule both directions are checked: `cardinality:places` looks at the 4 orders and the 3 customers who have orders, so 7, and only Alice breaks it. Each VIOLATED rule shows example rows (`e.g.`) and a suggested fix. The other 16 rules are VALID, so the diagram is right except for these two relationships.
+
 `wrong_diagram.json` is `diagram.json` with two changes: `places` is 1:1 instead of 1:N, and the Product side of `contains` is total instead of partial. `data/toy_dirty/` is made by the dirt injector and can be remade with:
 
 ```bash
@@ -228,7 +264,7 @@ Each person owns one part of the code, writes the paper section about that part,
 - [x] Let the checker take `normalize` and `threshold` settings so Nick's Method B plugs in
 - [x] `run.py`: one command produces the report
 - [x] Merge everyone's code and test end to end on the toy data
-- [ ] README: how to run, toy input, expected output
+- [x] README: how to run, toy input, expected output
 - [x] Paper: Method section
 - [x] Paper: Abstract (after the results are in)
 - [ ] Build the final zip and submit both files
