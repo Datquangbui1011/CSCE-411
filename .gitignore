@@ -6,3 +6,6 @@ results/
 data/databases/*
 !data/databases/.gitkeep
 ~$*
+
+# Final upload files (report PDF and code zip), built from the repo
+submission/
